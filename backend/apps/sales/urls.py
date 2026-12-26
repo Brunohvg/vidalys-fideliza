@@ -2,9 +2,15 @@ from django.urls import path
 from .views import (ManualSalesView, ManualSaleReviewView, ManualSaleLinkView, PointRuleDraftView, ManualSaleRemoveView,
                     ManualSaleBatchConfirmView, ManualSaleUndoView, CounterWalletView, CounterPilotView,
                     ProgramModeView, ClubResultsView)
+from .storefront_views import StorefrontEarningView, StorefrontProgramView
 from .benefit_draft_views import DiscountRewardDraftsView, DiscountRewardDraftDetailView, DiscountRewardPublicationView, PointCampaignDraftsView, PointCampaignDraftDetailView, PointCampaignAudienceView, PointCampaignPublishView
 
 urlpatterns = [
+    # Vitrine da loja: públicas, sem sessão, sem nada pessoal. Ver storefront_views.
+    path("public/storefront/<str:store_id>/", StorefrontProgramView.as_view(),
+         name="storefront-program"),
+    path("public/storefront/<str:store_id>/earning/", StorefrontEarningView.as_view(),
+         name="storefront-earning"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/", DiscountRewardDraftsView.as_view(), name="discount-reward-drafts"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/", DiscountRewardDraftDetailView.as_view(), name="discount-reward-draft-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/publication/", DiscountRewardPublicationView.as_view(), name="discount-reward-publication"),

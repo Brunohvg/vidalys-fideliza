@@ -76,7 +76,15 @@ Testes controlados continuam livres; cada item abaixo é **obrigatório antes de
 | 40b | Fase 6: a regra mora no dono do assunto | **Feito** | A permissão de comercial saiu do comando para `sales.operations.set_operation_mode`, e a de assinatura para `billing.operations.set_subscription`. Comando e painel chamam a mesma função: duas cópias da regra envelheceriam diferente, e a diferença só apareceria no dia em que uma loja subisse para comercial sem cumprir requisito |
 | 40c | Fase 6: custo conhecido | **Feito** | Contagens pesadas saem em uma consulta para todas as lojas; assinatura, requisitos e prontidão consultam por loja, porque dependem do regulamento e da integração de cada uma. Cerca de dez consultas por loja. Aceitável com dezenas; passando de ~100 lojas, precisa de cache. O teste `test_cost_per_store_has_a_ceiling` avisa se alguém piorar isso |
 
+| 41 | Fase 7: o clube na vitrine (API) | **Feito** | Duas rotas públicas, `GET /api/v1/public/storefront/<store_id>/` e `.../earning/?amount_cents=`, que contam as regras do clube e quanto um carrinho renderia. A conta sai de `points_for`, a MESMA função que credita: script com conta própria um dia promete um valor e o crédito chega outro. Sem sessão, sem cookie, sem credencial, sem e-mail; `Access-Control-Allow-Origin: *` **sem** `Allow-Credentials`, porque não há nada pessoal na resposta. Limite por IP e por minuto |
+| 41b | Fase 7: por que a vitrine não mostra saldo | **Decidido** | A vitrine roda no domínio da loja e dali ninguém prova quem é. E-mail digitado no checkout não prova nada: qualquer um digita o e-mail de qualquer um. Um endpoint público que trocasse e-mail por saldo seria oráculo de enumeração — diria quem é do clube e quanto tem. Saldo segue só no portal da cliente, atrás da verificação do e-mail dela |
+| 41c | Fase 7: loja em atraso não promete | **Feito** | `earning_open` sai falso quando a loja não pode conceder crédito novo, e a vitrine fica calada. Dizer "existe um clube, mas você não ganha nada" é pior que não dizer nada |
+| 41d | Fase 7: o script (NubeSDK) | **Fonte para revisão, NÃO construído** | `integrations/nuvemshop/club-storefront.nube.ts`. O toolchain do NubeSDK não roda no ambiente onde foi escrito: nada passou por build, navegador ou loja. Depende de permissão de Scripts no Portal de Parceiros e de loja de demonstração. **Pendência conhecida:** a documentação tipa `cart.prices.total` como `number` e não diz a unidade; o script assume reais, por coerência com a API REST, e tem guarda que não escreve nada diante de número implausível. Confirmar antes de publicar — errar isso mostra valor 100x maior |
+
 ## O que é testado onde
 - **Mocks (CI)**: regras do ledger, cupom incerto, conferência, corrida caixa x site, webhook repetido.
 - **Navegador local (Playwright, API simulada)**: telas e estados (inclusive "confirmando").
 - **Integração real**: só nos itens 6 e 7, feitos pelo operador com a loja piloto.
+- **Nada**: o script da vitrine (41d). Fonte revisável, sem build e sem execução. A API que ele
+  consome (41) tem teste; o script em si não tem nenhum, e isso é limitação do ambiente, não
+  escolha de escopo.
