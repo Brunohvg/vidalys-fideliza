@@ -6,6 +6,10 @@ import {expect,test,type Page} from "@playwright/test";
 const TOKEN="kY3b-instalacao-de-teste-0123456789";
 
 async function session(page:Page,authenticated:boolean){
+  // Sem o cookie de CSRF a camada de API nem chega a enviar o POST.
+  await page.context().addCookies([
+    {name:"csrftoken",value:"csrf-de-teste",domain:"127.0.0.1",path:"/"},
+  ]);
   await page.route("**/api/v1/auth/session/",r=>r.fulfill({
     contentType:"application/json",
     body:JSON.stringify(authenticated

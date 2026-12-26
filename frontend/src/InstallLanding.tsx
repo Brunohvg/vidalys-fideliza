@@ -21,9 +21,9 @@ const OUTCOME:Record<Outcome,{title:string;detail:string}>={
 };
 
 export default function InstallLanding(){
-  const params=new URLSearchParams(window.location.search);
-  const [token]=useState(()=>params.get("reivindicacao")||"");
-  const outcome=params.get("resultado") as Outcome|null;
+  // Lido uma vez: o primeiro efeito tira os dois da URL logo em seguida.
+  const [token]=useState(()=>new URLSearchParams(window.location.search).get("reivindicacao")||"");
+  const [outcome]=useState(()=>new URLSearchParams(window.location.search).get("resultado") as Outcome|null);
   const [account,setAccount]=useState<string|null>(null);
   const [loaded,setLoaded]=useState(false);
   const [storeName,setStoreName]=useState("");

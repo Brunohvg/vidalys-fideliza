@@ -21,8 +21,8 @@ from django.utils.text import slugify
 
 from apps.tenants.models import Tenant
 from .models import NuvemshopInstallation, NuvemshopInstallClaim
-from .provider import OAuthConfigurationError, OAuthExchangeError, exchange_code
-from .security import config, digest, encrypt_token
+from .provider import OAuthExchangeError, exchange_code
+from .security import OAuthConfigurationError, config, digest, encrypt_token
 
 logger = logging.getLogger(__name__)
 
