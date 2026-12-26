@@ -699,6 +699,23 @@ export const merchantApi = {
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+encodeURIComponent(saleId)+"/undo/",{}),
   counterWallet: (tenantId:string,participantId:string)=>getJson<CounterWallet>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/counter/participants/"+encodeURIComponent(participantId)+"/wallet/"),
+  team: (tenantId:string)=>getJson<TeamView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"),
+  addTeamMember: (tenantId:string,email:string,role:TeamRole)=>
+    postJson<{member:TeamMember}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/",{email,role}),
+  changeTeamRole: (tenantId:string,membershipId:string,role:TeamRole)=>
+    writeJson<{member:TeamMember}>("PATCH",
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"+encodeURIComponent(membershipId)+"/",
+      {role}),
+  removeTeamMember: async (tenantId:string,membershipId:string)=>{
+    const csrf=cookie("csrftoken");
+    if(!csrf) throw new ApiError("Sessão de segurança não iniciada. Atualize a página.",403);
+    const response=await requestWithTimeout(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"+encodeURIComponent(membershipId)+"/",
+      {method:"DELETE",credentials:"same-origin",headers:{"X-CSRFToken":csrf}});
+    if(!response.ok) await readResponse<unknown>(response);
+  },
   storefrontPromo: (tenantId:string)=>getJson<StorefrontPromoView>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/storefront/promo/"),
   saveStorefrontPromo: (tenantId:string,promo:Partial<StorefrontPromo>)=>
@@ -1073,3 +1090,14 @@ export type StorefrontPromo={
   frequency_days:number;show_cart_value:boolean;
 };
 export type StorefrontPromoView={promo:StorefrontPromo;store_id:string|null};
+
+/** Equipe da loja. Papéis existem desde o começo; a tela não existia. */
+export type TeamRole="owner"|"admin"|"analyst";
+export type TeamMember={
+  id:string;user_id:string;name:string;email:string;
+  role:TeamRole;role_label:string;since:string;
+};
+export type TeamView={
+  members:TeamMember[];my_membership_id:string;my_role:TeamRole;
+  can_manage:boolean;invites_by_email:boolean;
+};
