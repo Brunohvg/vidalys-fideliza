@@ -5,7 +5,7 @@ import "./vf-ui.css";
 import "./results-overview.css";
 
 /* Resultados — "O que o clube trouxe", só com registros reais do Fideliza:
-   vendas do clube, quem voltou, desconto concedido e custo real, saldo com as clientes,
+   vendas do clube, quem voltou, desconto concedido (% das vendas do clube), saldo com as clientes,
    emitido x usado por mês e para onde foi o saldo. Sem grupo de controle, a tela
    descreve o que aconteceu e NÃO afirma que o clube causou as vendas. */
 
@@ -85,7 +85,7 @@ export default function ResultsOverview({tenantId,onClients,onSales,onProgram}:{
    <button type="button" className="vf-card is-lift vr-kpi" onClick={onProgram}>
     <span className="vr-kpi-top"><span className="vr-ico" aria-hidden="true"><Receipt size={18}/></span>Desconto concedido</span>
     <strong>{loading?"…":data?money(data.discount_cents):"—"}</strong>
-    <small>{data?.cost_bps!=null?`custo real: ${(data.cost_bps/100).toLocaleString("pt-BR")}% das vendas do clube`:"custo real aparece com vendas"}</small></button>
+    <small>{data?.cost_bps!=null?`desconto concedido: ${(data.cost_bps/100).toLocaleString("pt-BR")}% das vendas do clube`:"o % de desconto aparece com vendas"}</small></button>
    <button type="button" className="vf-card is-lift vr-kpi" onClick={onProgram}>
     <span className="vr-kpi-top"><span className="vr-ico" aria-hidden="true"><Wallet size={18}/></span>{gift?"Crédito com as clientes":"Saldo com as clientes"}</span>
     <strong>{loading?"…":data?(gift?money(openNow):pts(openNow)):"—"}</strong>

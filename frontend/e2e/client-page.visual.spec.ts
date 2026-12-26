@@ -57,6 +57,36 @@ for(const width of [390,768,1440]){
   });
 }
 
+for(const width of [390,1440]){
+  test("Ficha mostra disponível, em carência com data, reservado e movimentações em "+width+"px",async ({page},info)=>{
+    await page.setViewportSize({width,height:900});
+    await mockPortal(page);
+    const wallet={available:800,pending:300,reserved:200,
+      next_release:{at:"2026-11-25T12:00:00Z",amount:300},next_expiry:{at:"2027-02-01T12:00:00Z",amount:800},
+      recent:[{id:"m1",kind:"accrue",label:"Compra no site #14185",status:"Em carência",delta:300,amount:300,at:"2026-11-20T12:00:00Z"},
+        {id:"m2",kind:"reverse_available",label:"Cupom usado no site",status:"",delta:-500,amount:500,at:"2026-11-18T12:00:00Z"},
+        {id:"m3",kind:"release",label:"Liberado para usar · Compra no site #14010",status:"",delta:0,amount:1300,at:"2026-11-10T12:00:00Z"}]};
+    await page.route("**/api/v1/tenants/**/participants/"+participantId+"/",r=>r.fulfill({contentType:"application/json",
+      body:JSON.stringify({...detail(),wallet,awaiting_review:1,program:{mode:"points"},channels:{site:true,counter:false}})}));
+    await page.goto("/app/clientes/"+participantId);
+    const kpis=page.locator(".vf-client-kpis");
+    await expect(kpis).toContainText("Disponível para usar");
+    await expect(kpis).toContainText("800 pts");
+    await expect(kpis).toContainText("Libera sozinho em 25/11");
+    await expect(kpis).toContainText("200 pts");
+    await expect(kpis).toContainText("1 aguardando conferência");
+    await expect(page.getByText("Ninguém precisa aprovar",{exact:false})).toBeVisible();
+    const moves=page.getByRole("region",{name:"Últimas movimentações"});
+    await expect(moves).toContainText("Compra no site #14185");
+    await expect(moves).toContainText("Em carência");
+    await expect(moves).toContainText("+300 pts");
+    await expect(moves).toContainText("−500 pts");
+    await expect(page.getByRole("button",{name:/Aprovar|Liberar pontos/})).toHaveCount(0);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+    await page.screenshot({path:info.outputPath("ficha-saldo-"+width+".png"),fullPage:true});
+  });
+}
+
 test("Link direto abre o cliente; pausa pede confirmação e Registrar venda já traz o cliente",async ({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await mockPortal(page);

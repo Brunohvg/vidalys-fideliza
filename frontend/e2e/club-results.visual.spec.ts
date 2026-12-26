@@ -42,7 +42,7 @@ for(const width of [390,768,1440]){
     await expect(page.locator(".vr-kpi")).toHaveCount(4);
     await expect(page.locator(".vr-kpi").first()).toContainText("R$ 5,8 mil");
     await expect(page.locator(".vr-kpi").nth(1)).toContainText("38% compraram mais de uma vez");
-    await expect(page.locator(".vr-kpi").nth(2)).toContainText("custo real: 3,21%");
+    await expect(page.locator(".vr-kpi").nth(2)).toContainText("desconto concedido: 3,21%");
     await expect(page.locator(".vr-kpi").nth(3)).toContainText("Crédito com as clientes");
     await expect(page.getByRole("heading",{name:"Crédito gerado e usado"})).toBeVisible();
     await expect(page.getByRole("table",{name:"Gerado e usado por mês"})).toHaveCount(1);

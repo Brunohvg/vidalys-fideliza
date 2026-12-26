@@ -333,12 +333,16 @@ function ActivationSteps({mode,modeSaved,ruleSaved,rewardsPublished,pilot}:{mode
  const step2=gift?modeSaved:ruleSaved&&rewardsPublished>0;
  const locked=pilot===null||(pilot!==undefined&&!pilot.allowed);
  const step3=Boolean(pilot&&pilot.active);
+ const site=Boolean(pilot?.channels?.site), counter=pilot?.channels?.counter!==false;
+ const activeDetail=site&&counter?"Ativo no site e no balcão: pedidos do site contam sozinhos; vendas do balcão em Vendas"
+  :counter?"Ativo no balcão: registre e confira as vendas em Vendas"
+  :"Ativo no site: pedidos pagos contam sozinhos";
  const go=()=>document.getElementById("vf-pilot-card")?.scrollIntoView({behavior:"smooth",block:"start"});
  const steps:[boolean,string,string][]=[
   [step1,"Escolha o modo",step1?(gift?"Giftback em uso":"Pontos em uso"):"Pontos ou giftback, logo abaixo"],
   [step2,gift?"Revise o giftback":"Regra e recompensas",step2?"Pronto":gift?"Salve os valores do giftback":
    !ruleSaved?"Salve quanto devolver":"Publique uma recompensa em “2. Como usar”"],
-  [step3,"Ative no balcão",step3?"Ativo: confirme as vendas em Vendas → Conferir":locked?"Indisponível agora: recarregue a página":"Quando os passos 1 e 2 estiverem prontos"],
+  [step3,"Ative o clube",step3?activeDetail:locked?"Indisponível agora: recarregue a página":"Quando os passos 1 e 2 estiverem prontos"],
  ];
  const current=steps.findIndex(([done])=>!done);
  return <nav className="vf-card pm-steps" aria-label="Ativação do clube">

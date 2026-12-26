@@ -1,6 +1,6 @@
 import {useEffect,useState} from "react";
 import {formatPhone} from "./phone-mask";
-import {ArrowLeft,Cake,CheckCircle2,Copy,ExternalLink,Gift,Mail,Pause,Phone,Play,Receipt,ShoppingBag,Sparkles,Store as StoreIcon,Trash2,X} from "lucide-react";
+import {ArrowDownLeft,ArrowLeft,ArrowUpRight,Cake,CheckCircle2,Clock,Copy,ExternalLink,Gift,Mail,Pause,Phone,Play,Receipt,ShoppingBag,Sparkles,Store as StoreIcon,Trash2,X} from "lucide-react";
 import {ApiError,merchantApi,type ParticipantDetail,type Store} from "./api";
 import {initialsOf} from "./ActionCenter";
 import type {SaleClient} from "./SalesWorkspace";
@@ -17,6 +17,7 @@ import "./clients.css";
 const money=(cents:number)=>(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const day=(iso:string|null)=>{if(!iso)return "—";const d=new Date(iso);
  return Number.isNaN(d.getTime())?"—":d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"numeric"});};
+const short=(iso:string)=>new Date(iso).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
 const MONTHS=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const SALE_STATE:Record<string,[string,string]>={
  awaiting_member:["Sem cliente","is-soft"],awaiting_review:["Para conferir","is-gold"],
@@ -59,7 +60,9 @@ export default function ClientPage({tenantId,clientId,role,storeSlug,storeName="
  const points=p.points_status==="ledger_only"&&p.points_balance!==null?p.points_balance:null;
  const gift=data.program?.mode==="giftback";
  const counter=data.channels?.counter!==false;
- const pending=data.sales.filter(s=>s.state==="awaiting_review").length;
+ const pending=data.awaiting_review??data.sales.filter(s=>s.state==="awaiting_review").length;
+ const w=data.wallet;
+ const amount=(n:number)=>gift?money(n):n.toLocaleString("pt-BR")+" pts";
  const clubUrl=window.location.origin+"/clube/"+encodeURIComponent(storeSlug);
 
  const setStatus=async(next:"active"|"paused")=>{
@@ -116,16 +119,22 @@ export default function ClientPage({tenantId,clientId,role,storeSlug,storeName="
   {paused&&<div className="vf-note is-warn" role="status">Participação pausada: novas vendas não podem ser registradas para este cliente até retomar.</div>}
 
   <div className="vf-grid4 vf-client-kpis">
-   <div className="vf-kpi"><span className="vf-kpi-label">{gift?"Crédito":"Pontos"}</span>
-    <strong className="vf-kpi-val">{points===null?"—":gift?money(points):points.toLocaleString("pt-BR")}</strong>
-    <span className="vf-muted vf-small">{points===null?(gift?"Giftback ainda sem crédito":"Pontuação ainda não ativa"):gift?"liberado para usar":money(points)+" em descontos"}</span></div>
-   <div className="vf-kpi"><span className="vf-kpi-label">Compras registradas</span><strong className="vf-kpi-val">{data.sales.length}</strong>
-    <span className="vf-muted vf-small">{p.manual_sales_reviewed} conferidas no balcão</span></div>
-   <div className="vf-kpi"><span className="vf-kpi-label">Valor informado</span><strong className="vf-kpi-val">{money(p.manual_sales_reported_cents)}</strong>
-    <span className="vf-muted vf-small">Digitado no caixa, não é receita confirmada</span></div>
-   <div className="vf-kpi"><span className="vf-kpi-label">Última atividade</span><strong className="vf-kpi-val vf-client-date">{day(p.last_program_activity_at||p.last_manual_sale_at)}</strong>
-    <span className="vf-muted vf-small">No clube desde {day(p.joined_at)}</span></div>
+   <div className="vf-kpi"><span className="vf-kpi-label">Disponível para usar</span>
+    <strong className="vf-kpi-val">{w?amount(w.available):points===null?"—":amount(points)}</strong>
+    <span className="vf-muted vf-small">{w&&w.next_expiry?`${amount(w.next_expiry.amount)} vence ${short(w.next_expiry.at)}`
+     :gift?"crédito liberado":w?money(w.available)+" em descontos":"Pontuação ainda não ativa"}</span></div>
+   <div className="vf-kpi"><span className="vf-kpi-label">Aguardando liberação</span>
+    <strong className="vf-kpi-val">{w?amount(w.pending):"—"}</strong>
+    <span className="vf-muted vf-small">{w&&w.next_release?`Libera sozinho em ${short(w.next_release.at)}`:"Nada em carência"}</span></div>
+   <div className="vf-kpi"><span className="vf-kpi-label">Reservado em cupom</span>
+    <strong className="vf-kpi-val">{w?amount(w.reserved):"—"}</strong>
+    <span className="vf-muted vf-small">{w&&w.reserved>0?"Guardado até o cupom ser usado ou vencer":"Nenhum cupom em aberto"}</span></div>
+   <div className="vf-kpi"><span className="vf-kpi-label">Compras</span><strong className="vf-kpi-val">{data.sales.length}</strong>
+    <span className="vf-muted vf-small">{pending>0?`${pending} aguardando conferência`:`No clube desde ${day(p.joined_at)}`}</span></div>
   </div>
+
+  {w&&w.pending>0&&<p className="vf-note vf-client-auto" role="note"><Clock size={16} aria-hidden="true"/>
+   <span>Ninguém precisa aprovar: {gift?"o crédito":"os pontos"} em carência {w.pending===1?"libera":"liberam"} sozinho{gift?"":"s"} no prazo da regra.</span></p>}
 
   <div className="vf-client-cols">
    <div className="vf-client-main">
@@ -138,6 +147,16 @@ export default function ClientPage({tenantId,clientId,role,storeSlug,storeName="
        <span className="vf-ico tone-purple" aria-hidden="true">{s.channel==="counter"?<StoreIcon size={18}/>:<ShoppingBag size={18}/>}</span>
        <div className="vf-row-main"><strong>{money(s.amount_cents)}</strong><span>{CHANNEL[s.channel]||s.channel} · {day(s.at)} · {s.reference}</span></div>
        <span className={"vf-chip "+tone}>{label}</span></li>;})}</ul>}
+    </section>
+
+    <section className="vf-card" aria-labelledby="vf-client-moves">
+     <h2 id="vf-client-moves" className="vf-h2">Últimas movimentações</h2>
+     {!w||w.recent.length===0?<p className="vf-muted vf-small">Nenhuma movimentação de {gift?"crédito":"pontos"} ainda.</p>
+     :<ul className="vf-list vf-client-moves">{w.recent.map(m=><li key={m.id} className="vf-row">
+       <span className={"vf-ico "+(m.delta<0?"tone-gold":"tone-purple")} aria-hidden="true">{m.delta<0?<ArrowUpRight size={18}/>:<ArrowDownLeft size={18}/>}</span>
+       <div className="vf-row-main"><strong>{m.label}</strong><span>{day(m.at)}{m.status?" · "+m.status:""}</span></div>
+       <b className={"vf-client-delta"+(m.delta<0?" is-out":m.delta>0?" is-in":"")}>
+        {m.delta>0?"+":m.delta<0?"−":""}{amount(m.delta===0?m.amount:Math.abs(m.delta))}</b></li>)}</ul>}
     </section>
 
     <section className="vf-card" aria-labelledby="vf-client-offers">

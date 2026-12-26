@@ -18,6 +18,7 @@ from apps.sales.models import SaleRecord
 from apps.tenants.models import TenantMembership
 from .models import ProgramParticipant
 from .views import participant_rows
+from .wallet_summary import wallet_summary
 
 VISIBLE = [ProgramParticipant.Status.ACTIVE, ProgramParticipant.Status.PAUSED]
 
@@ -55,6 +56,9 @@ def _detail(participant):
             "amount_cents": sale.eligible_amount_cents, "at": sale.at.isoformat() if sale.at else None,
             "state": sale.state, "order_status": sale.order_status,
         } for sale in sales],
+        "wallet": wallet_summary(participant),
+        "awaiting_review": SaleRecord.objects.filter(tenant_id=tenant_id, participant=participant, removed_at__isnull=True,
+                                                     state=SaleRecord.State.AWAITING_REVIEW).count(),
         "offers": offers_for(tenant_id, participant.pk) if participant.status == ProgramParticipant.Status.ACTIVE else [],
         "program": mode_payload(tenant_id),
         "channels": channels(tenant_id),

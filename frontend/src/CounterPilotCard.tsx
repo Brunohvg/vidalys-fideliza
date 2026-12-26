@@ -49,7 +49,7 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
  if(!state.allowed)return <section id="vf-pilot-card" className="vf-card ss-section" aria-labelledby="ss-pilot-title">
   <div className="vf-row is-top">
    <span className="vf-ico tone-rose" aria-hidden="true"><LockKeyhole size={20}/></span>
-   <div className="vf-row-main"><strong id="ss-pilot-title">Ativar no balcão</strong>
+   <div className="vf-row-main"><strong id="ss-pilot-title">Ativar o clube</strong>
     <span>A liberação é feita loja a loja pela equipe Vidalys. Enquanto isso, as vendas são registradas e conferidas, sem gerar pontos nem crédito.</span></div>
    <span className="vf-chip is-soft">Não liberado</span>
   </div>
@@ -63,6 +63,12 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
  const unit=gift?"crédito":"pontos";
  const counter=state.channels?.counter!==false;
  const siteOnly=Boolean(state.channels?.site)&&!counter;
+ const both=Boolean(state.channels?.site)&&counter;
+ const activateLabel=siteOnly?"Ativar no site":both?"Ativar o clube":"Ativar no balcão";
+ const activatedMsg=siteOnly?"Ativado. Pedidos pagos no site passam a contar sozinhos."
+  :both?"Ativado. Pedidos do site contam sozinhos; confirme as vendas do balcão em Vendas → Conferir."
+  :"Ativado. Confirme as próximas vendas em Vendas → Conferir.";
+ const rewardsCount=siteOnly?(state.site_rewards??0):state.counter_rewards;
  return <section id="vf-pilot-card" className="vf-card ss-section ss-pilot" aria-labelledby="ss-pilot-title">
   <div className="vf-card-head"><div><h2 id="ss-pilot-title" className="vf-h2">{siteOnly?(gift?"Giftback no site":"Pontos no site"):gift?"Giftback no balcão":"Pontos no balcão"}</h2>
    <span className="vf-muted vf-small">Ligue quando quiser começar. Pausar congela tudo na hora, sem apagar saldos.</span></div>
@@ -97,9 +103,9 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
    <li className={ready?"is-ok":"is-todo"}>{ready?<Check size={15}/>:<TriangleAlert size={15}/>}
     {ready?`Regra de pontos salva: ${pts(Math.round(state.rule!.points*10000/state.rule!.per_cents)/100)}% · carência ${state.rule!.hold_days} dias · validade ${state.rule!.validity_days} dias`
      :"Salve a regra de pontos em Meu clube"}</li>
-   <li className={state.counter_rewards?"is-ok":"is-todo"}>{state.counter_rewards?<Gift size={15}/>:<TriangleAlert size={15}/>}
-    {state.counter_rewards?`${state.counter_rewards} vale${state.counter_rewards===1?"":"s"} publicado${state.counter_rewards===1?"":"s"} para o balcão`
-     :"Publique ao menos um vale com uso no balcão em Meu clube"}</li>
+   <li className={rewardsCount?"is-ok":"is-todo"}>{rewardsCount?<Gift size={15}/>:<TriangleAlert size={15}/>}
+    {rewardsCount?`${rewardsCount} recompensa${rewardsCount===1?"":"s"} publicada${rewardsCount===1?"":"s"} para ${siteOnly?"o site":"o balcão"}`
+     :siteOnly?"Publique ao menos uma recompensa com uso no site em Meu clube":"Publique ao menos um vale com uso no balcão em Meu clube"}</li>
   </ul>}
 
   {state.site&&<SiteSection site={state.site} gift={Boolean(gift)} owner={owner} busy={busy}
@@ -131,8 +137,8 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
       onClick={()=>void save({active:false},gift?"Pausado. Novas conferências não geram crédito e o crédito não pode ser usado.":"Pausado. Novas conferências não geram pontos e vales não podem ser usados.")}>
       <CirclePause size={18}/> Pausar agora</button>
      :<button type="button" className="vf-btn is-primary" disabled={busy||!ready}
-      onClick={()=>void save({active:true},"Ativado. Confirme as próximas vendas em Vendas → Conferir.")}>
-      <CirclePlay size={18}/> Ativar no balcão</button>}
+      onClick={()=>void save({active:true},activatedMsg)}>
+      <CirclePlay size={18}/> {activateLabel}</button>}
    </div>
   </>:<p className="vf-note"><ShieldCheck size={16}/> Só o proprietário ativa, pausa ou muda os tetos.</p>}
  </section>;

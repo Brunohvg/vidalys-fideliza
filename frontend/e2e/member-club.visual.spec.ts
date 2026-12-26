@@ -132,10 +132,11 @@ for(const width of [390,1440]){
       points_status:"verified",redemption_enabled:true,available_rewards:[ready,far],
       transactions:[{id:"t1",kind:"accrue",points_delta:128,created_at:"2026-11-14T10:00:00Z",description:"Compra na loja"},
         {id:"t2",kind:"redeem",points_delta:-500,created_at:"2026-11-02T10:00:00Z",description:"Troca: R$ 5 de desconto"}]}});
-    let issued=false;
-    await page.route("**/api/v1/public/clubs/loja-jardim/vouchers/issue/",r=>{issued=true;
-      return r.fulfill({contentType:"application/json",body:JSON.stringify({code:"ANA-5K2Q",voucher_id:"v1",
-        discount_cents:500,expires_at:"2026-12-18T00:00:00Z",external_coupon_created:false})});});
+    // O motor antigo (/vouchers/issue/) saiu: a troca é decidida pelo servidor e
+    // sai como cupom do site. Loja sem clube mostra onde trocar, nunca um botão que falha.
+    let legacy=false;
+    await page.route("**/api/v1/public/clubs/loja-jardim/vouchers/issue/",r=>{legacy=true;
+      return r.fulfill({status:404,contentType:"application/json",body:"{}"});});
     await page.goto("/clube/loja-jardim");
     const wallet=page.getByRole("region",{name:"Seu saldo"});
     await expect(wallet).toContainText("1.240");
@@ -155,9 +156,9 @@ for(const width of [390,1440]){
     await tabs.getByRole("button",{name:"Trocar"}).click();
     await expect(page).toHaveURL(/\/clube\/loja-jardim\/recompensas$/);
     await expect(page.getByText("faltam 260")).toBeVisible();
-    await page.getByRole("main").getByRole("button",{name:"Trocar",exact:true}).click();
-    await expect(page.getByText("ANA-5K2Q")).toBeVisible();
-    expect(issued).toBe(true);
+    await expect(page.getByRole("main").getByRole("button",{name:"Trocar",exact:true})).toHaveCount(0);
+    await expect(page.locator(".clb-reward.is-card").first()).toContainText("Troque no caixa");
+    expect(legacy).toBe(false);                         // nunca mais chama o motor antigo
     await tabs.getByRole("button",{name:"Extrato"}).click();
     await expect(page).toHaveURL(/\/historico$/);
     await expect(page.getByText("Compra na loja")).toBeVisible();
@@ -170,6 +171,48 @@ for(const width of [390,1440]){
     await noOverflow(page);
   });
 }
+
+for(const width of [390,1440]){
+  test("Loja com o clube: o servidor decide a troca por canal, sem botão contraditório em "+width+"px",async({page},testInfo)=>{
+    await page.setViewportSize({width,height:900});
+    const base={...reward,status:"locked",redemption_enabled:false};        // motor antigo diria "bloqueado"
+    const site={...base,id:"s1",title:"R$ 5 no site",availability:{state:"ready",missing:0,site:true,counter:false}};
+    const wait={...base,id:"s2",title:"R$ 10 no site",points_cost:400,discount_cents:1000,
+      availability:{state:"waiting",missing:100,site:false,counter:false}};
+    const far={...base,id:"s3",title:"R$ 30 no site",points_cost:1500,discount_cents:3000,
+      availability:{state:"missing",missing:1200,site:false,counter:false}};
+    let coupon=false;
+    await page.route("**/api/v1/public/clubs/loja-jardim/coupons/**",r=>{coupon=true;
+      return r.fulfill({contentType:"application/json",body:JSON.stringify({})});});
+    await mockClub(page,{loggedIn:true,me:{...member,points_balance:300,points_pending:150,points_status:"counter",
+      redemption_enabled:false,redemption_place:"site",channels:{site:true,counter:false},
+      redeem:{paused:false,site:true,counter:false},site:{coupons_enabled:true,coupons:[]},
+      available_rewards:[site,wait,far]}});
+    await page.goto("/clube/loja-jardim/recompensas");
+    await expect(page.getByText("Trocas pelo site")).toBeVisible();
+    await expect(page.getByText("Trocas ainda não abertas")).toHaveCount(0);
+    const rows=page.locator(".clb-reward.is-card");
+    await expect(rows.nth(0).getByRole("button",{name:"Cupom para o site"})).toBeVisible();
+    await expect(rows.nth(1)).toContainText("Libera em breve");
+    await expect(rows.nth(2)).toContainText("faltam 1.200");
+    await expect(page.getByRole("button",{name:"Cupom para o site"})).toHaveCount(1);
+    await expect(page.getByRole("main").getByRole("button",{name:"Trocar",exact:true})).toHaveCount(0);
+    await noOverflow(page);
+    await page.waitForTimeout(600);                                      // fim da animação de entrada
+    await page.screenshot({path:testInfo.outputPath("troca-por-canal-"+width+".png"),fullPage:true});
+    expect(coupon).toBe(false);
+  });
+}
+
+test("Clube pausado: trocas pausadas, saldo guardado",async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  const paused={...reward,availability:{state:"paused",missing:0,site:false,counter:false}};
+  await mockClub(page,{loggedIn:true,me:{...member,points_balance:900,points_status:"counter",
+    redeem:{paused:true,site:false,counter:false},available_rewards:[paused]}});
+  await page.goto("/clube/loja-jardim/recompensas");
+  await expect(page.getByText("Seus pontos continuam guardados.",{exact:false})).toBeVisible();
+  await expect(page.locator(".clb-reward.is-card")).toContainText("Trocas pausadas");
+});
 
 test("Trocas fechadas não oferecem botão e o saldo em conferência é avisado",async({page})=>{
   await page.setViewportSize({width:390,height:844});

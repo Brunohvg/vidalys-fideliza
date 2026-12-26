@@ -50,6 +50,14 @@
 .vf-client-phone-check{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:700;color:var(--vf-purple-900)}
 .vf-client-phone-check input{width:20px;height:20px;accent-color:var(--vf-primary)}
 
+/* Saldo por situação e movimentações */
+.vf-client-auto{display:flex;gap:8px;align-items:flex-start;margin:0}
+.vf-client-auto svg{flex:none;margin-top:2px}
+.vf-client-moves .vf-row-main span{overflow-wrap:anywhere}
+.vf-client-delta{white-space:nowrap;font-size:14.5px;color:var(--vf-ink-soft)}
+.vf-client-delta.is-in{color:var(--vf-purple-950)}
+.vf-client-delta.is-out{color:var(--vf-reward-ink)}
+
 /* Cadastro manual e remoção de cliente */
 .vf-client-create{gap:14px;margin-bottom:18px}
 .vf-client-create .vf-grid2{gap:12px}

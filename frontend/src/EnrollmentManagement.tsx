@@ -3,6 +3,11 @@ import {ApiError, merchantApi, type CustomerMatchPreview, type EnrollmentPending
 import {ArrowRight, Check, ClipboardCopy, FileCheck2, HeartHandshake, Link2, ShieldCheck} from "lucide-react";
 import "./enrollment.css";
 
+const REASON:Record<string,string>={
+  not_activated:"E-mail confirmado · a ativação não rodou",
+  existing_needs_review:"Há participação pausada ou repetida com este e-mail · confira em Clientes",
+};
+
 export default function EnrollmentManagement({
   tenantId, role, storeSlug, tenantStatus, onParticipantApproved
 }:{tenantId:string;role:Store["role"];storeSlug:string;tenantStatus:Store["status"];
@@ -30,6 +35,7 @@ export default function EnrollmentManagement({
   }|null>(null);
   const [customerCheckError,setCustomerCheckError]=useState("");
   const [busy,setBusy]=useState(false);
+  const [activating,setActivating]=useState<string|null>(null);
   const [link,setLink]=useState("");
   const [copied,setCopied]=useState(false);
   const canEdit=role==="owner"||role==="admin";
@@ -61,6 +67,16 @@ export default function EnrollmentManagement({
     }).finally(()=>{if(active)setLoading(false)});
     return ()=>{active=false};
   },[tenantId,canEdit]);
+
+  const activate=async(id:string)=>{
+    if(activating)return;
+    setActivating(id);setError("");setMessage("");
+    try{await merchantApi.activateEnrollment(tenantId,id);setMessage("Participação ativada. Compras no site desde a adesão serão conferidas.");
+      setPending(await merchantApi.pendingEnrollments(tenantId));}
+    catch(cause){setError(cause instanceof ApiError?cause.message:"Não foi possível ativar agora.");}
+    finally{setActivating(null);}
+  };
+  const club=Boolean(pending?.club);
 
   if(!canEdit)return <div className="enroll-quiet">
     <ShieldCheck size={19}/> O administrador da loja prepara convites e termos.
@@ -224,26 +240,35 @@ export default function EnrollmentManagement({
       {activeSection==="review" && <>
       <div className="enroll-step">
         <span className="enroll-step-number">04</span>
-        <div><strong>Aceites aguardando verificação</strong>
+        {club?<div><strong>{pending?.total?"Exceções para revisar":"Nada para revisar"}</strong>
+          <p>Quem confirma o e-mail entra no clube sozinho; aqui ficam só os casos que precisam de você.
+            {pending?.awaiting_email?` ${pending.awaiting_email} ${pending.awaiting_email===1?"pessoa ainda não confirmou":"pessoas ainda não confirmaram"} o e-mail (não depende da loja).`:""}</p>
+        </div>
+        :<div><strong>Aceites aguardando verificação</strong>
           <p>{pending?pending.total+" solicitação(ões) ainda não concluídas."
             :"As solicitações novas aparecerão aqui."}{" "}
             {automaticLinking?"Cadastros com correspondência única são vinculados automaticamente; exceções ficam para revisão."
               :"A equipe da loja revisa apenas os cadastros que ainda não foram vinculados."}</p>
-        </div>
+        </div>}
         <ArrowRight size={18} aria-hidden="true"/>
       </div>
-      {pending?.items.some(item=>item.status==="email_verified") && !customerAccess &&
+      {!club && pending?.items.some(item=>item.status==="email_verified") && !customerAccess &&
         <p className="enroll-muted">Ainda não é possível conferir cadastros de clientes.
           Confira a conexão da loja em Configurações para acompanhar quando esta função ficar disponível.</p>}
       {customerCheckError && <div className="enroll-error" role="alert">{customerCheckError}</div>}
       {pending && pending.items.length>0 && <div className="enroll-pending-list">
         {pending.items.map(item=><div key={item.id}>
           <strong>{item.name}</strong><span>{item.email}</span>
-          <small>Versão {item.terms_version} · {item.status==="email_verified"
+          <small>Versão {item.terms_version} · {club&&item.reason?REASON[item.reason]:item.status==="email_verified"
             ?(automaticLinking?"E-mail confirmado · vínculo automático não concluído, revisão disponível"
               :"E-mail confirmado · aguardando vínculo com a loja")
             :"Aguardando confirmação do e-mail"}</small>
-          {item.status==="email_verified" && customerAccess && <div className="enroll-match-action">
+          {club && item.reason==="not_activated" && <div className="enroll-match-action">
+            <button type="button" className="enroll-secondary" disabled={activating!==null} onClick={()=>void activate(item.id)}>
+              {activating===item.id?"Ativando…":"Ativar participação"}</button>
+            <span>E-mail já confirmado pela cliente; ativa pelo mesmo caminho da confirmação.</span>
+          </div>}
+          {!club && item.status==="email_verified" && customerAccess && <div className="enroll-match-action">
             <button type="button" className="enroll-secondary"
               disabled={customerCheckBusy!==null}
               onClick={()=>void previewCustomer(item.id)}>

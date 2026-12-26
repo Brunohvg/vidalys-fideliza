@@ -61,6 +61,10 @@ def activate_verified_submission(submission_id) -> str:
     if submission.withdrawn_at is not None:
         return "skipped:withdrawn"
     if submission.participant_id is not None:
+        # Cadastro feito pela loja: participação já existia; o e-mail confirmado fecha o cadastro
+        # (sai de "Solicitações", que é só para exceções).
+        submission.status = EnrollmentSubmission.Status.MEMBER
+        submission.save(update_fields=["status"])
         return "skipped:already_member"
     # Uma pessoa já inscrita neste mesmo tenant não vira outra por novo formulário.
     same = list(ProgramParticipant.objects.filter(
@@ -94,3 +98,23 @@ def activate_verified_submission(submission_id) -> str:
         email=submission.email, proof_method="email_otp",
     )
     return "created"
+
+
+def pending_reason(submission) -> str:
+    """Por que um cadastro com e-mail confirmado não virou participação (só leitura).
+
+    "not_activated": nada impede, a ativação só não rodou (ex.: cadastro anterior ao clube).
+    "duplicate": já existe participação ativa com o mesmo e-mail e outro cadastro.
+    "existing_needs_review": há participação pausada ou mais de uma com o mesmo e-mail.
+    """
+    same = list(ProgramParticipant.objects.filter(
+        tenant_id=submission.tenant_id, contact_email__iexact=submission.email,
+        status__in=(ProgramParticipant.Status.ACTIVE, ProgramParticipant.Status.PAUSED),
+    )[:2])
+    if not same:
+        return "not_activated"
+    if len(same) != 1 or same[0].status != ProgramParticipant.Status.ACTIVE:
+        return "existing_needs_review"
+    if EnrollmentSubmission.objects.filter(participant=same[0]).exists():
+        return "duplicate"
+    return "not_activated"

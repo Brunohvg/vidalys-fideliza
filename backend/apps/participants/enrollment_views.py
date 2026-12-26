@@ -167,25 +167,71 @@ class PendingEnrollmentsView(APIView):
         member = member_for(request, tenant_id)
         if not can_edit(member):
             return secure(Response({"detail": "Apenas administrador pode consultar aceites."}, status=403))
+        from .standalone_activation import club_activates_on_email, pending_reason
+        # Quem já é participante nunca é "solicitação", seja qual for o status do cadastro.
         queryset = EnrollmentSubmission.objects.filter(
-            tenant_id=tenant_id,
+            tenant_id=tenant_id, participant__isnull=True, withdrawn_at__isnull=True,
             status__in=[
                 EnrollmentSubmission.Status.PENDING_VERIFICATION,
                 EnrollmentSubmission.Status.EMAIL_VERIFIED,
             ],
         )
-        items = [{
-            "id": str(item.id), "name": item.name, "email": item.email,
-            "terms_version": item.terms.version,
-            "accepted_at": item.accepted_at.isoformat(),
-            "marketing_opt_in": item.marketing_opt_in,
-            "status": item.status,
-        } for item in queryset.select_related("terms")[:20]]
+        club = club_activates_on_email(tenant_id)
+        awaiting_email = 0
+        if club:
+            # Loja com o clube: e-mail confirmado já entra sozinho. Esperar a cliente confirmar
+            # não é tarefa da loja; a fila fica só com exceções reais.
+            awaiting_email = queryset.filter(status=EnrollmentSubmission.Status.PENDING_VERIFICATION).count()
+            queryset = queryset.filter(status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+        rows = []
+        for item in queryset.select_related("terms").order_by("accepted_at")[:200]:
+            reason = pending_reason(item) if club else None
+            if reason == "duplicate":
+                continue        # a pessoa já participa pelo cadastro anterior: nada para a loja fazer
+            rows.append({
+                "id": str(item.id), "name": item.name, "email": item.email,
+                "terms_version": item.terms.version,
+                "accepted_at": item.accepted_at.isoformat(),
+                "marketing_opt_in": item.marketing_opt_in,
+                "status": item.status, "reason": reason,
+            })
         return secure(Response({
             "mode": "consents_pending_identity_verification",
-            "total": queryset.count(), "items": items,
+            "total": len(rows) if club else queryset.count(), "items": rows[:20],
+            "club": club, "awaiting_email": awaiting_email,
             "note": "Aceite não significa comprador Nuvemshop verificado nem participante ativo.",
         }))
+
+
+class ActivateEnrollmentView(APIView):
+    """Exceção "ativação não rodou": ativa pelo MESMO caminho da confirmação do e-mail."""
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, submission_id):
+        from .standalone_activation import activate_verified_submission, club_activates_on_email
+        member = member_for(request, tenant_id)
+        if not can_edit(member):
+            return secure(Response({"detail": "Apenas administrador pode ativar participações."}, status=403))
+        get_object_or_404(EnrollmentSubmission, pk=submission_id, tenant_id=tenant_id)
+        if not club_activates_on_email(tenant_id):
+            return secure(Response({"detail": "Esta loja ainda não usa o clube com ativação por e-mail."}, status=409))
+        outcome = activate_verified_submission(submission_id)
+        if outcome not in ("created", "joined_existing"):
+            messages = {
+                "skipped:duplicate_signup": "Essa pessoa já participa por outro cadastro com o mesmo e-mail.",
+                "skipped:existing_needs_review": "Há participação pausada ou repetida com este e-mail: confira em Clientes.",
+                "skipped:not_verified": "A cliente ainda não confirmou o e-mail.",
+                "skipped:withdrawn": "A cliente desistiu do clube.",
+                "skipped:already_member": "Essa pessoa já participa do clube.",
+            }
+            return secure(Response({"detail": messages.get(outcome, "Não foi possível ativar agora."),
+                                    "outcome": outcome}, status=409))
+        participant_id = EnrollmentSubmission.objects.filter(pk=submission_id).values_list(
+            "participant_id", flat=True).first()
+        from apps.sales.online import queue_credit_since_join
+        queue_credit_since_join(participant_id)
+        return secure(Response({"outcome": outcome, "participant_id": str(participant_id)}))
 
 
 def _token(request):

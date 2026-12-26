@@ -302,8 +302,8 @@ def issue_coupon(participant, *, reward_id=None, opener=None):
             discount, minimum, reward, source = amount, gift.giftback_min_order_cents, None, OnlineCoupon.Source.GIFTBACK
             minimum = max(minimum, discount + 1)
         else:
-            reward = _rewards_qs(tenant.pk).filter(pk=reward_id).first() if reward_id else None
-            if reward is None or "nuvemshop" not in (reward.allowed_channels or ""):
+            reward = _rewards_qs(tenant.pk, "nuvemshop").filter(pk=reward_id).first() if reward_id else None
+            if reward is None:
                 raise CouponUnavailable("Esta recompensa não pode ser usada no site.")
             if _used(reward) + OnlineCoupon.objects.filter(reward=reward).exclude(
                     state__in=(OnlineCoupon.State.CANCELLED, OnlineCoupon.State.EXPIRED,

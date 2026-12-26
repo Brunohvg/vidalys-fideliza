@@ -155,6 +155,7 @@ def pilot_state(tenant):
         "notices": _notice_stats(tenant),
         "site": _site_state(tenant, pilot),
         "counter_rewards": _rewards_qs(tenant.pk).count(),
+        "site_rewards": _rewards_qs(tenant.pk, "nuvemshop").count(),
         "operation": snapshot(pilot),
         "channels": channels(tenant),
     }
@@ -162,12 +163,14 @@ def pilot_state(tenant):
 
 # ---------- Saldo e recompensas ----------
 
-def _rewards_qs(tenant_id):
+def _rewards_qs(tenant_id, channel="counter"):
+    """Recompensas de pontos publicadas e vigentes no canal: "counter" (vale no caixa) ou
+    "nuvemshop" (cupom no site). Uma recompensa só do site nunca vira vale de caixa e vice-versa."""
     now = timezone.now()
     return DiscountRewardDraft.objects.filter(
         tenant_id=tenant_id,
         publication_status=DiscountRewardDraft.PublicationStatus.PUBLISHED,
-        redemption_unit="points", allowed_channels__contains="counter",
+        redemption_unit="points", allowed_channels__contains=channel,
     ).filter(Q(valid_from__isnull=True) | Q(valid_from__lte=now)).filter(
         Q(expires_at__isnull=True) | Q(expires_at__gt=now),
     ).order_by("points_cost")
