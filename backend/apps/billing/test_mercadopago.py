@@ -7,12 +7,17 @@ loja está paga. Os testes são quase todos sobre isso.
 import hashlib
 import hmac
 import json
+from io import StringIO
 from unittest import mock
 
+from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
 from apps.billing import mercadopago
+from apps.billing.models import Plan
 from apps.billing.models import BillingEvent, Plan, Subscription
 from apps.sales.test_online_redemption import FLAGS, StoreFixture
 
@@ -159,3 +164,63 @@ class ClientTests(TestCase):
         plan = Plan.objects.get(code="pro")
         with self.assertRaises(mercadopago.MercadoPagoError):
             mercadopago.plan_payload(plan)
+
+
+class PublishPlansCommandTests(TestCase):
+    """O comando que publica plano: o risco é publicar duas vezes."""
+
+    def setUp(self):
+        self.boss = get_user_model().objects.create_superuser(
+            username="chefe-planos", email="chefe@exemplo.com", password="x")
+
+    def _run(self, **kwargs):
+        out = StringIO()
+        call_command("publish_mercadopago_plans", stdout=out, **kwargs)
+        return out.getvalue()
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="")
+    def test_without_a_credential_it_refuses_instead_of_half_publishing(self):
+        with self.assertRaises(CommandError):
+            self._run(by="chefe-planos", confirm=True)
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_without_confirm_it_publishes_nothing(self):
+        with mock.patch.object(mercadopago, "publish_plan") as publish:
+            texto = self._run(by="chefe-planos")
+        publish.assert_not_called()
+        self.assertIn("Nada foi publicado", texto)
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_a_plan_already_published_is_never_sent_twice(self):
+        """Plano duplicado lá vira cobrança duplicada aqui."""
+        Plan.objects.filter(code="pro").update(mercadopago_plan_id="plano-ja-la")
+        enviados = []
+        with mock.patch.object(mercadopago, "publish_plan",
+                               side_effect=lambda p: enviados.append(p.code) or "novo"):
+            self._run(by="chefe-planos", confirm=True)
+        self.assertNotIn("pro", enviados)
+        self.assertIn("start", enviados)
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_republish_is_the_only_way_to_touch_a_published_plan(self):
+        Plan.objects.all().exclude(code="pro").delete()
+        Plan.objects.filter(code="pro").update(mercadopago_plan_id="plano-ja-la")
+        enviados = []
+        with mock.patch.object(mercadopago, "publish_plan",
+                               side_effect=lambda p: enviados.append(p.code) or "mesmo"):
+            self._run(by="chefe-planos", confirm=True, republish=True)
+        self.assertEqual(enviados, ["pro"])
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_a_refusal_stops_the_run_instead_of_guessing(self):
+        """Parar no primeiro erro: o operador precisa saber onde parou."""
+        with mock.patch.object(mercadopago, "publish_plan",
+                               side_effect=mercadopago.MercadoPagoError("recusado")):
+            with self.assertRaises(CommandError):
+                self._run(by="chefe-planos", confirm=True)
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_only_an_active_superuser_publishes(self):
+        get_user_model().objects.create_user(username="comum", password="x")
+        with self.assertRaises(CommandError):
+            self._run(by="comum", confirm=True)
