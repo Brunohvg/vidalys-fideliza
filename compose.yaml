@@ -201,6 +201,17 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    # Sem isto o Coolify mostra "Running (no healthcheck)" e diz que está no ar
+    # mesmo com o nginx servindo erro: o frontend é a porta pública, é ele que a
+    # pessoa acessa. O wget vem do busybox da imagem nginx:alpine.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     logging: *bounded_logs
 
 # Redis somente na rede app interna. DB somente API/worker.
