@@ -31,7 +31,7 @@ class ClubSummaryTests(StoreFixture, TestCase):
     def test_only_owner_and_admin_receive_without_repeating(self):
         self.add_member("admin", "admin@example.invalid", TenantMembership.Role.ADMIN)
         self.add_member("analista", "analista@example.invalid", TenantMembership.Role.ANALYST)
-        self.add_member("repetido", "DONA@example.invalid", TenantMembership.Role.ADMIN)
+        self.add_member("repetido", "DONA@example.invalid", TenantMembership.Role.ADMIN)  # mesmo e-mail, outra caixa
         self.assertEqual(owners(self.tenant), ["dona@example.invalid", "admin@example.invalid"])
 
     def test_member_without_email_is_skipped(self):
@@ -67,7 +67,8 @@ class ClubSummaryTests(StoreFixture, TestCase):
 
     def test_copy_never_claims_the_club_caused_the_sales(self):
         data = {"purchases": 4, "buyers": 3, "revenue_cents": 52000, "discount_cents": 5200,
-                "pulled_revenue_cents": 18000, "issued": 520, "used": 300, "came_back": 2, "open": 1200}
+                "pulled_revenue_cents": 18000, "issued": 520, "used": 300, "came_back": 2,
+                "open": {"pending": 400, "available": 1200, "reserved": 100}}
         subject, title, text = summary_copy(store="Bibelô", gift=True, data=data)
         self.assertEqual(subject, "Seu clube em 30 dias | Bibelô")
         self.assertIn("Bibelô", title)
@@ -80,7 +81,8 @@ class ClubSummaryTests(StoreFixture, TestCase):
 
     def test_copy_in_the_singular_and_in_points(self):
         data = {"purchases": 1, "buyers": 1, "revenue_cents": 10000, "discount_cents": 1000,
-                "pulled_revenue_cents": 0, "issued": 100, "used": 0, "came_back": 1, "open": 0}
+                "pulled_revenue_cents": 0, "issued": 100, "used": 0, "came_back": 1,
+                "open": {"pending": 0, "available": 0, "reserved": 0}}
         _, _, text = summary_copy(store="Loja", gift=False, data=data)
         self.assertIn("1 cliente do clube comprou 1 vez", text)
         self.assertIn("100 pontos", text)

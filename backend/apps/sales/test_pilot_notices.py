@@ -93,7 +93,9 @@ class PilotNoticeTests(TestCase):
             result = scan_tenant(self.tenant)
         self.assertEqual(result["released"], 0)
         self.assertEqual(EmailDispatch.objects.filter(kind="notice").count(), 0)
-        self.assertEqual(CreditNotice.objects.filter(emailed=False).count(), 2)
+        # Bia saiu: o lote dela liberou, virou aviso e ficou sem envio. Ana está
+        # pausada: o lote dela nem é liberado, então não há o que avisar.
+        self.assertEqual(CreditNotice.objects.filter(emailed=False).count(), 1)
 
     def test_expiring_window_and_pilot_off(self):
         soon = self.lot(self.ana, unlock_days=-20, expire_days=4, ref="ana-soon")

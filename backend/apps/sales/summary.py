@@ -28,9 +28,13 @@ REPEAT_GUARD = timedelta(days=20)   # beat mensal pode disparar duas vezes no me
 
 def owners(tenant):
     """E-mails de quem responde pela loja, sem repetir."""
-    rows = TenantMembership.objects.filter(
-        tenant=tenant, role__in=(TenantMembership.Role.OWNER, TenantMembership.Role.ADMIN),
-    ).select_related("user").order_by("role", "id")
+    order = {TenantMembership.Role.OWNER: 0, TenantMembership.Role.ADMIN: 1}
+    rows = sorted(
+        TenantMembership.objects.filter(
+            tenant=tenant, role__in=tuple(order),
+        ).select_related("user"),
+        key=lambda row: (order[row.role], row.id),   # dono primeiro, não ordem alfabética
+    )
     seen, out = set(), []
     for row in rows:
         email = (getattr(row.user, "email", "") or "").strip()
@@ -55,8 +59,12 @@ def summary_copy(*, store, gift, data):
         f"{data['came_back']} " + ("cliente voltou" if data["came_back"] == 1 else "clientes voltaram")
         + " a comprar no período.",
     ]
-    if data["open"]:
-        lines.append(f"Ainda há {money(data['open']) if gift else str(data['open']) + ' ' + unit} de saldo em aberto"
+    # "open" vem do painel como pendente/disponível/reservado: o que interessa aqui
+    # é o que a cliente já pode usar.
+    openv = data["open"]
+    usable = openv["available"] if isinstance(openv, dict) else openv
+    if usable:
+        lines.append(f"Ainda há {money(usable) if gift else str(usable) + ' ' + unit} de saldo em aberto"
                      " com as suas clientes.")
     subject = f"Seu clube em 30 dias | {store}"
     return subject, f"O clube de {store} em 30 dias", " ".join(lines)
