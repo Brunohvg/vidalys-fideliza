@@ -1,0 +1,31 @@
+/* VIDALYS FIDELIZA — Resultado do clube no topo de Meu clube (arquivo completo).
+   Não é um gráfico: é uma frase com os números que a sustentam. Só tokens. */
+
+.cf{flex-direction:row;align-items:flex-start;gap:14px;padding:18px 20px}
+.cf.is-gap{background:var(--vf-reward-soft);border-color:color-mix(in srgb,var(--vf-gold) 50%,transparent)}
+.cf.is-ok{background:color-mix(in srgb,var(--vf-success) 8%,var(--vf-surface));
+ border-color:color-mix(in srgb,var(--vf-success) 24%,transparent)}
+
+.cf-ico{flex:none;width:42px;height:42px;border-radius:13px;display:grid;place-items:center;
+ background:var(--vf-surface);border:1px solid var(--vf-border)}
+.cf.is-gap .cf-ico{color:var(--vf-reward-ink)}
+.cf.is-ok .cf-ico{color:var(--vf-success)}
+
+.cf-body{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1 1 auto}
+.cf-head{margin:0;font:800 17px var(--vf-font-display);line-height:1.35;color:var(--vf-purple-950);
+ overflow-wrap:anywhere}
+.cf-do{margin:0;font-size:14.5px;line-height:1.55;color:var(--vf-ink-soft)}
+
+.cf-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;margin:2px 0 0}
+.cf-nums>div{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:11px;
+ background:var(--vf-surface);border:1px solid var(--vf-border);min-width:0}
+.cf-nums>div.is-gap{border-color:color-mix(in srgb,var(--vf-danger) 30%,transparent)}
+.cf-nums dt{display:flex;align-items:center;gap:4px;font:700 11px var(--vf-font);
+ text-transform:uppercase;letter-spacing:.04em;color:var(--vf-ink-soft)}
+.cf-nums dd{margin:0;font:800 19px var(--vf-font-display);color:var(--vf-purple-950)}
+.cf-nums>div.is-gap dd{color:var(--vf-danger)}
+
+@media(max-width:560px){
+ .cf{flex-direction:column;padding:16px}
+ .cf-head{font-size:16px}
+}
