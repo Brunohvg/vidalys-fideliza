@@ -32,7 +32,8 @@ for(const width of [390,1440]){
     await merchant(page,OFF);
     await open(page,width);
     await expect(page.getByRole("heading",{name:"Convite na vitrine"})).toBeVisible();
-    await expect(page.getByText("Desligado")).toBeVisible();
+    // O chip, não a frase "...estiver desligado" logo abaixo.
+    await expect(page.locator(".vf-head .vf-chip")).toHaveText("Desligado");
     await expect(page.getByText("Nada aparece na vitrine enquanto isto estiver desligado.")).toBeVisible();
     await expect(page.locator(".si-demo")).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
@@ -51,8 +52,9 @@ test("O código para colar já vem com o id da loja",async({page})=>{
   await page.setViewportSize({width:1440,height:900});
   await merchant(page,OFF);
   await open(page,1440);
-  await expect(page.locator(".si-code code")).toContainText('data-store="2686287"');
-  await expect(page.locator(".si-code code")).toContainText("clube-vitrine.js");
+  // pre code: existe um <code> solto no texto de ajuda que também casaria.
+  await expect(page.locator(".si-code pre code")).toContainText('data-store="2686287"');
+  await expect(page.locator(".si-code pre code")).toContainText("clube-vitrine.js");
 });
 
 test("Ligar e salvar manda o que a tela mostra",async({page})=>{
