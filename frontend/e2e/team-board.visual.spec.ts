@@ -21,6 +21,20 @@ async function merchant(page:Page,team:unknown,onPost?:(d:unknown)=>void){
   await page.context().addCookies([{name:"csrftoken",value:"t",domain:"127.0.0.1",path:"/"}]);
   await page.route("**/api/v1/auth/session/",r=>r.fulfill(json(
     {authenticated:true,user:{username:"bruno@loja.com.br",display_name:"Bruno"},tenants:[tenant]})));
+  // Configurações só monta a navegação depois que estes três respondem.
+  await page.route("**/api/v1/tenants/**/settings/",r=>r.fulfill(json({
+    tenant_id:tenant.id,tenant_name:tenant.name,tenant_slug:tenant.slug,tenant_status:"active",
+    can_edit:true,version:0,public_link:null,
+    branding:{program_name:"Clube Equipe",primary_color:"#6A3DF0",accent_color:"#FFC857",
+      support_email:"contato@loja.com.br"},
+    features:{public_signup_enabled:true,signup_blockers:[],
+      email_delivery_enabled:true,customer_preview_enabled:false,
+      cashback_activation_enabled:false,custom_domain_available:false},
+    note:"QA"})));
+  await page.route("**/api/v1/tenants/**/nuvemshop/status/",r=>r.fulfill(json(
+    {configured:false,connected:false})));
+  await page.route("**/api/v1/tenants/**/privacy/requests/",r=>r.fulfill(json(
+    {pending_total:0,access_requests:0,deletion_requests:0,items:[],note:""})));
   await page.route("**/api/v1/tenants/**/team/",r=>{
     if(r.request().method()==="POST"){onPost?.(r.request().postDataJSON());
       return r.fulfill({status:201,contentType:"application/json",
@@ -31,8 +45,9 @@ async function merchant(page:Page,team:unknown,onPost?:(d:unknown)=>void){
 const open=async(page:Page,width:number)=>{
   await page.goto("/app/visao-geral");
   if(width<=1020)await page.getByRole("button",{name:"Abrir menu"}).click();
-  await page.locator("#portal-sidebar").getByRole("button",{name:/^Configurações/}).click();
-  await page.getByRole("button",{name:/Equipe/}).first().click();
+  await page.locator(".portal-nav").getByRole("button",{name:"Configurações",exact:true}).click();
+  await page.getByRole("navigation",{name:"Seções das configurações"})
+    .getByRole("button",{name:/Equipe e acessos/}).click();
 };
 
 for(const width of [390,1440]){
