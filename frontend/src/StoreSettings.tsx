@@ -16,13 +16,12 @@ import "./store-settings.css";
 const cleanAddress=(raw:string)=>raw.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
  .replace(/[^a-z0-9-]+/g,"-").replace(/-+/g,"-").replace(/^-|-$/g,"").slice(0,40);
 
-export type SettingsSection="aparencia"|"canais"|"pagina"|"equipe"|"privacidade"|"ferramentas";
+export type SettingsSection="aparencia"|"canais"|"pagina"|"equipe"|"privacidade";
 type Props={
  tenantId:string;role:Store["role"];
  userName?:string;userEmail?:string;
  initialSection?:SettingsSection;
  onGoToProgram:()=>void;
- onOpenTool?:(tool:"margin"|"costs"|"catalog")=>void;
 };
 type Diag={key:string;label:string;state:"ok"|"todo"|"unknown"};
 
@@ -32,7 +31,6 @@ const SECTIONS:{key:SettingsSection;label:string;hint:string}[]=[
  {key:"pagina",label:"Página do clube",hint:"Link e cadastro"},
  {key:"equipe",label:"Equipe e acessos",hint:"Quem faz o quê"},
  {key:"privacidade",label:"Regulamento e privacidade",hint:"Regras e LGPD"},
- {key:"ferramentas",label:"Ferramentas avançadas",hint:"Margem e catálogo"},
 ];
 const SWATCHES=[["Roxo Vidalys","#6A3DF0"],["Azul","#1F4FA8"],["Verde","#167A56"],["Vinho","#AD334B"],["Grafite","#24113F"]];
 const roleLabel:Record<Store["role"],string>={owner:"Proprietário",admin:"Gerente",analyst:"Consulta"};
@@ -66,7 +64,7 @@ function friendlyError(error:unknown,fallback:string){
  return fallback;
 }
 
-export default function StoreSettings({tenantId,role,userName,userEmail,initialSection,onGoToProgram,onOpenTool}:Props){
+export default function StoreSettings({tenantId,role,userName,userEmail,initialSection,onGoToProgram}:Props){
  const editable=role==="owner"||role==="admin";
  const [section,setSection]=useState<SettingsSection>(initialSection??"aparencia");
  const [settings,setSettings]=useState<TenantPreferences|null>(null);
@@ -234,7 +232,7 @@ export default function StoreSettings({tenantId,role,userName,userEmail,initialS
   {notice&&<div className="vf-toast" role="status"><Check size={18}/>{notice}</div>}
   <div className="ss-layout">
    <nav className="vf-card ss-menu" aria-label="Seções das configurações">
-    {SECTIONS.filter(s=>s.key!=="ferramentas"||onOpenTool).filter(s=>s.key!=="privacidade"||editable).map(s=>
+    {SECTIONS.filter(s=>s.key!=="privacidade"||editable).map(s=>
      <button key={s.key} type="button" className={"vf-tab ss-menu-item"+(section===s.key?" is-on":"")}
       aria-current={section===s.key?"page":undefined} onClick={()=>pick(s.key)}>
       <span>{s.label}</span><small>{s.hint}</small></button>)}
@@ -396,16 +394,6 @@ export default function StoreSettings({tenantId,role,userName,userEmail,initialS
       </div>}
      </li>)}</ul>:null}
      <p className="vf-note"><ShieldCheck size={16}/>O cliente faz o pedido à loja. A Vidalys protege os dados mantidos no Fideliza e acompanha a eliminação; registros com retenção legal passam por análise.</p>
-    </section>}
-
-    {section==="ferramentas"&&onOpenTool&&<section className="vf-card ss-section" aria-labelledby="ss-tools-title">
-     <div className="vf-card-head"><div><h2 id="ss-tools-title" className="vf-h2">Ferramentas avançadas</h2>
-      <span className="vf-muted vf-small">Para conferir margem e catálogo. Não são necessárias no dia a dia.</span></div></div>
-     {([["margin","Custo dos benefícios","Quanto cada recompensa custa na sua margem.","Abrir custo dos benefícios"],
-       ["costs","Custos dos produtos","Custo por produto quando a loja não informa.","Abrir custos dos produtos"],
-       ["catalog","Conciliação do catálogo","Confere variantes da Nuvemshop antes de importar custos.","Abrir conciliação"]] as const).map(([tool,title,detail,action])=>
-      <div key={tool} className="vf-row is-wrap"><span className="vf-row-main"><strong>{title}</strong><span>{detail}</span></span>
-       <button type="button" className="vf-btn is-small" aria-label={action} onClick={()=>onOpenTool(tool)}>Abrir</button></div>)}
     </section>}
 
     {!editable&&section==="privacidade"&&<div className="vf-toast is-info"><X size={18}/>Seção disponível para administradores.</div>}

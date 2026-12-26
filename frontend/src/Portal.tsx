@@ -333,7 +333,7 @@ export default function Portal() {
               onRegisterSale={client=>{setSaleClient(client);navigate("sales");}} key={tenant.id+":"+clientQuery}/>}
             {page==="sales" && <SalesWorkspace tenantId={tenant.id} role={tenant.role} initialClient={saleClient} key={tenant.id+":"+(saleClient?.id||"")}/>}
             {page==="settings" && <StoreSettings tenantId={tenant.id} role={tenant.role} userName={session.user.display_name} userEmail={session.user.username} initialSection={settingsSection}
-              onGoToProgram={()=>navigate("program")} onOpenTool={tool=>navigate(tool)} key={tenant.id}/>}
+              onGoToProgram={()=>navigate("program")} key={tenant.id}/>}
             {page==="results" && <ResultsOverview tenantId={tenant.id}
               onClients={()=>navigate("clients")} onSales={()=>navigate("sales")}
               onProgram={()=>navigate("program")} key={tenant.id}/>}
