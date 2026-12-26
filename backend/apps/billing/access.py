@@ -4,16 +4,19 @@ Atraso do lojista é problema do lojista. A cliente dele não pode perder o que
 ganhou, nem ficar sem conseguir usar. Então:
 
 NUNCA bloqueado, em nenhum estado:
-  - resgate (a cliente usar o saldo que já tem);
+  - resgate, incluindo a reserva que é o primeiro passo dele;
+  - liberação da carência do que já foi ganho;
   - estorno, devolução e vencimento (baixas do ledger);
   - extrato e portal da cliente;
   - aviso de saldo liberado ou a vencer.
 
 Bloqueado quando a loja está em atraso ou cancelada:
-  - crédito novo (ganho no site e no balcão), liberação e reserva.
+  - crédito NOVO: ganho no site e ganho no balcão. Só isso.
 
-Quem garante isso estruturalmente é o ledger: `ledger_write_allowed(settles=True)`
-não passa por `can_operate`, e é dentro de `can_operate` que esta regra entra.
+Onde esta regra entra: `apps.sales.pilot.can_grant`, e só ali. Ela NÃO entra em
+`can_operate` nem em `pilot_enabled`, porque esses dois também decidem o portal
+da cliente, os avisos de saldo e a liberação da carência — nada disso pode parar
+porque o lojista atrasou. Crédito já concedido segue o seu curso até o fim.
 """
 from datetime import timedelta
 

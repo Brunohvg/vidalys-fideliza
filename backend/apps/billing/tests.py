@@ -7,7 +7,7 @@ from django.utils import timezone
 from apps.points.models import PointEvent, PointWallet
 from apps.points.services import lot_balances, transition_points
 from apps.sales.models import CounterPilot
-from apps.sales.pilot import release_due
+from apps.sales.pilot import can_grant, release_due
 from apps.sales.policy import blockers, can_operate, ledger_write_allowed
 from apps.sales.test_online_redemption import FLAGS, StoreFixture
 from .access import effective_state, grants_allowed, over_plan_limit, snapshot
@@ -43,7 +43,7 @@ class SubscriptionAccessTests(StoreFixture, TestCase):
         self.subscribe(state=Subscription.State.TRIALING,
                        trial_ends_at=timezone.now() + timedelta(days=3))
         self.assertTrue(grants_allowed(self.tenant))
-        self.assertTrue(can_operate(self.tenant))
+        self.assertTrue(can_grant(self.tenant))
 
     def test_expired_trial_counts_as_late_even_without_webhook(self):
         sub = self.subscribe(state=Subscription.State.TRIALING,
@@ -67,12 +67,14 @@ class SubscriptionAccessTests(StoreFixture, TestCase):
 
     def test_late_store_stops_granting_and_says_why(self):
         self.subscribe(state=Subscription.State.PAST_DUE)
-        self.assertFalse(can_operate(self.tenant))
+        self.assertFalse(can_grant(self.tenant))
         self.assertIn("Assinatura em atraso", blockers(self.pilot)[0])
+        # O clube em si não é pausado: portal, avisos e liberação seguem.
+        self.assertTrue(can_operate(self.tenant))
 
     def test_canceled_store_stops_granting(self):
         self.subscribe(state=Subscription.State.CANCELED, canceled_at=timezone.now())
-        self.assertFalse(can_operate(self.tenant))
+        self.assertFalse(can_grant(self.tenant))
         self.assertIn("cancelada", blockers(self.pilot)[0].lower())
 
     def test_site_order_of_a_late_store_grants_nothing(self):
@@ -95,13 +97,24 @@ class SubscriptionAccessTests(StoreFixture, TestCase):
                           idempotency_key="resgate-atraso", external_receipt="teste:atraso")
         self.assertEqual(self.balances()["available"], 1500)        # usou os R$ 5
 
-    def test_settlements_stay_open_in_every_state(self):
+    def test_the_ledger_never_closes_for_the_customer(self):
+        # Em QUALQUER estado da assinatura, inclusive cancelada: baixa e reserva
+        # seguem. Reservar é o primeiro passo de usar o saldo, não é crédito novo.
         for state in Subscription.State:
             Subscription.objects.filter(tenant=self.tenant).delete()
             self.subscribe(state=state, canceled_at=timezone.now())
             self.assertTrue(ledger_write_allowed(self.tenant, settles=True), state)
-            self.assertEqual(ledger_write_allowed(self.tenant, settles=False),
+            self.assertTrue(ledger_write_allowed(self.tenant, settles=False), state)
+            self.assertEqual(can_grant(self.tenant),
                              state in (Subscription.State.TRIALING, Subscription.State.ACTIVE), state)
+
+    def test_pending_credit_of_a_late_store_still_releases(self):
+        from apps.sales.models import ProgramMode
+        ProgramMode.objects.filter(tenant=self.tenant).update(giftback_hold_days=0)
+        self.paid("9005", 20000)
+        self.subscribe(state=Subscription.State.PAST_DUE)
+        release_due(self.wallet())
+        self.assertEqual(self.balances()["available"], 2000)      # o que já foi ganho vai até o fim
 
     def test_member_portal_keeps_answering_a_late_store(self):
         self.paid("9004", 20000)
@@ -116,7 +129,7 @@ class SubscriptionAccessTests(StoreFixture, TestCase):
         self.subscribe(state=Subscription.State.ACTIVE)
         over = over_plan_limit(self.tenant)
         self.assertEqual((over["limit"], over["over"]), (0, over["active"]))
-        self.assertTrue(grants_allowed(self.tenant))                # crescer não pune a loja
+        self.assertTrue(can_grant(self.tenant))                     # crescer não pune a loja
 
     def test_plan_without_limit_never_warns(self):
         Plan.objects.filter(pk=self.plan.pk).update(max_participants=None)

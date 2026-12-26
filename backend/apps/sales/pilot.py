@@ -44,6 +44,18 @@ def pilot_enabled(tenant):
     return can_operate(_tenant_id(tenant))
 
 
+def can_grant(tenant):
+    """Pode nascer crédito NOVO nesta loja agora?
+
+    É aqui, e só aqui, que a assinatura entra. `pilot_enabled` não pode olhar a
+    cobrança: ele também decide o portal da cliente, os avisos de saldo e a
+    liberação da carência, e nada disso pode parar porque o lojista atrasou.
+    O que já foi ganho segue o seu curso até o fim.
+    """
+    from apps.billing.access import grants_allowed
+    return pilot_enabled(tenant) and grants_allowed(_tenant_id(tenant))
+
+
 def counter_enabled(tenant):
     """Clube operando E canal balcão ligado nesta loja."""
     from .policy import channels
@@ -356,6 +368,9 @@ def grant_for_review(sale, reviewer):
     """Venda confirmada pelo lojista vira pontos pendentes. Retorna (pontos, motivo)."""
     if not counter_enabled(sale.tenant_id):
         return 0, "pilot_off"
+    from apps.billing.access import grants_allowed
+    if not grants_allowed(sale.tenant_id):
+        return 0, "billing_past_due"      # crédito novo para; o que já existe não
     participant = sale.participant
     if participant is None or participant.status != ProgramParticipant.Status.ACTIVE:
         return 0, "no_participant"

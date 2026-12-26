@@ -117,12 +117,6 @@ def can_operate(tenant, channel="all"):
     pilot = _pilot(tenant)
     if pilot is None or not pilot.active or pilot.tenant.status != Tenant.Status.ACTIVE:
         return False
-    # Assinatura em atraso para o crédito NOVO e nada mais. Baixa do ledger não
-    # passa por aqui (ledger_write_allowed com settles=True), então resgate,
-    # estorno e vencimento da cliente seguem funcionando.
-    from apps.billing.access import grants_allowed
-    if not grants_allowed(pilot.tenant):
-        return False
     return not _failing(pilot, channel)
 
 

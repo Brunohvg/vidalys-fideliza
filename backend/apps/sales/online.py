@@ -512,6 +512,7 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
     - CONCESSÃO (saldo novo): só com grant=True, isto é, depois de a reconsulta confirmar
       identidade coerente e titularidade, e com o clube podendo operar.
     """
+    from apps.billing.access import grants_allowed
     from .policy import can_operate
     pilot = CounterPilot.objects.filter(tenant=tenant).first()
     if pilot is None:
@@ -538,7 +539,8 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
         ref = f"site:{order_id}"
         lot = PointLot.objects.filter(tenant=tenant, source_reference=ref).first()
         if (grant and participant and pilot.online_earning and paid and lot is None
-                and can_operate(tenant, "site_earn")):
+                and can_operate(tenant, "site_earn")
+                and grants_allowed(tenant)):
             buyer, why = club_buyer(tenant, order, participant)
             if buyer and require_paid_at and _paid_at(order) is None:
                 buyer, why = None, "paid_at_missing"     # sem data confiável: conferência, nunca automático
