@@ -3,8 +3,7 @@
  * Cross-shell navigation uses a full load to prevent leaking merchant state.
  */
 export type MerchantScreen =
-  | "overview" | "clients" | "program" | "campaign" | "sales" | "settings"
-  | "results" | "margin" | "costs" | "catalog";
+  | "overview" | "clients" | "program" | "sales" | "settings" | "results";
 
 export type ClubSection = "home" | "rewards" | "history" | "rules" | "profile";
 
@@ -12,13 +11,9 @@ export const merchantPaths: Record<MerchantScreen, string> = {
   overview: "/app/visao-geral",
   clients: "/app/clientes",
   program: "/app/programa",
-  campaign: "/app/campanhas",
   sales: "/app/vendas",
   settings: "/app/configuracoes",
   results: "/app/ferramentas/resultados",
-  margin: "/app/ferramentas/margem",
-  costs: "/app/ferramentas/custos",
-  catalog: "/app/ferramentas/conciliacao",
 };
 
 const pathToScreen = new Map<string, MerchantScreen>(
@@ -79,7 +74,7 @@ export function legacyJoinRedirect(pathname: string): string | null {
 }
 
 export type EntryRoute =
-  | "merchant" | "member" | "demo" | "merchant-auth"
+  | "merchant" | "member" | "demo" | "merchant-auth" | "install" | "operator"
   | "email-action" | "withdrawal" | "enrollment" | "marketing" | "not-found";
 
 export function entryRoute(pathname: string): EntryRoute {
@@ -93,6 +88,10 @@ export function entryRoute(pathname: string): EntryRoute {
   // passam pelo MerchantAccess dentro do Portal com sessão preservada.
   if (path === "/confirmar-conta" || path === "/redefinir-senha") return "merchant-auth";
   if (path === "/cadastrar" || path === "/esqueci-senha") return "merchant";
+  // Retorno da loja de aplicativos da Nuvemshop: tela própria, sem painel por trás.
+  if (path === "/instalar") return "install";
+  // Painel da equipe da plataforma. Quem pode entrar quem decide é o Django.
+  if (path === "/operador") return "operator";
   if (path === "/confirmar") return "email-action";
   if (/^\/retirar\/[a-z0-9-]+$/i.test(path)) return "withdrawal";
   if (path === "/participar" || /^\/participar\/[a-z0-9-]+$/i.test(path)) return "enrollment";

@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from apps.tenants.models import Tenant, TenantMembership
 from .enrollment_models import EnrollmentInvite, EnrollmentSubmission, ProgramTerms
 from .email_proof import enqueue_confirmation, email_links_enabled
+from .signup_gate import public_signup_open, signup_blockers
 from .enrollment_models import EnrollmentEmailChallenge
 
 
@@ -74,9 +75,11 @@ class ProgramTermsView(APIView):
     def get(self, request, tenant_id):
         member_for(request, tenant_id)
         terms = ProgramTerms.objects.filter(tenant_id=tenant_id, active=True).first()
+        tenant = Tenant.objects.filter(pk=tenant_id).first()
         return secure(Response({
             "mode": "approval_required",
-            "public_signup_enabled": settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED,
+            "public_signup_enabled": public_signup_open(tenant, terms=terms),
+            "signup_blockers": signup_blockers(tenant, terms=terms),
             "terms": terms_payload(terms) if terms else None,
         }))
 
@@ -110,9 +113,11 @@ class ProgramTermsView(APIView):
             privacy_notice=privacy_notice.strip(),
             approved_by=request.user, approved_at=timezone.now(),
         )
+        tenant = Tenant.objects.filter(pk=tenant_id).first()
         return secure(Response({
             "mode": "approval_required", "terms": terms_payload(terms),
-            "public_signup_enabled": settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED,
+            "public_signup_enabled": public_signup_open(tenant, terms=terms),
+            "signup_blockers": signup_blockers(tenant, terms=terms),
             "message": "Termos registrados; nenhuma campanha ou adesão foi ativada.",
         }, status=201))
 
@@ -126,8 +131,8 @@ class InvitationView(APIView):
         member = member_for(request, tenant_id)
         if not can_edit(member):
             return secure(Response({"detail": "Apenas administrador pode gerar convites."}, status=403))
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública ainda bloqueada na homologação."}, status=409))
+        # Gerar o link é do lojista e já exige termos aprovados logo abaixo. Quem
+        # barra a adesão de verdade são as rotas públicas, com o portão por loja.
         if not valid_object(request, ()):
             return secure(Response({"detail": "Este convite não recebe dados de clientes."}, status=400))
         Tenant.objects.select_for_update().get(pk=tenant_id)
@@ -167,25 +172,71 @@ class PendingEnrollmentsView(APIView):
         member = member_for(request, tenant_id)
         if not can_edit(member):
             return secure(Response({"detail": "Apenas administrador pode consultar aceites."}, status=403))
+        from .standalone_activation import club_activates_on_email, pending_reason
+        # Quem já é participante nunca é "solicitação", seja qual for o status do cadastro.
         queryset = EnrollmentSubmission.objects.filter(
-            tenant_id=tenant_id,
+            tenant_id=tenant_id, participant__isnull=True, withdrawn_at__isnull=True,
             status__in=[
                 EnrollmentSubmission.Status.PENDING_VERIFICATION,
                 EnrollmentSubmission.Status.EMAIL_VERIFIED,
             ],
         )
-        items = [{
-            "id": str(item.id), "name": item.name, "email": item.email,
-            "terms_version": item.terms.version,
-            "accepted_at": item.accepted_at.isoformat(),
-            "marketing_opt_in": item.marketing_opt_in,
-            "status": item.status,
-        } for item in queryset.select_related("terms")[:20]]
+        club = club_activates_on_email(tenant_id)
+        awaiting_email = 0
+        if club:
+            # Loja com o clube: e-mail confirmado já entra sozinho. Esperar a cliente confirmar
+            # não é tarefa da loja; a fila fica só com exceções reais.
+            awaiting_email = queryset.filter(status=EnrollmentSubmission.Status.PENDING_VERIFICATION).count()
+            queryset = queryset.filter(status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+        rows = []
+        for item in queryset.select_related("terms").order_by("accepted_at")[:200]:
+            reason = pending_reason(item) if club else None
+            if reason == "duplicate":
+                continue        # a pessoa já participa pelo cadastro anterior: nada para a loja fazer
+            rows.append({
+                "id": str(item.id), "name": item.name, "email": item.email,
+                "terms_version": item.terms.version,
+                "accepted_at": item.accepted_at.isoformat(),
+                "marketing_opt_in": item.marketing_opt_in,
+                "status": item.status, "reason": reason,
+            })
         return secure(Response({
             "mode": "consents_pending_identity_verification",
-            "total": queryset.count(), "items": items,
+            "total": len(rows) if club else queryset.count(), "items": rows[:20],
+            "club": club, "awaiting_email": awaiting_email,
             "note": "Aceite não significa comprador Nuvemshop verificado nem participante ativo.",
         }))
+
+
+class ActivateEnrollmentView(APIView):
+    """Exceção "ativação não rodou": ativa pelo MESMO caminho da confirmação do e-mail."""
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, submission_id):
+        from .standalone_activation import activate_verified_submission, club_activates_on_email
+        member = member_for(request, tenant_id)
+        if not can_edit(member):
+            return secure(Response({"detail": "Apenas administrador pode ativar participações."}, status=403))
+        get_object_or_404(EnrollmentSubmission, pk=submission_id, tenant_id=tenant_id)
+        if not club_activates_on_email(tenant_id):
+            return secure(Response({"detail": "Esta loja ainda não usa o clube com ativação por e-mail."}, status=409))
+        outcome = activate_verified_submission(submission_id)
+        if outcome not in ("created", "joined_existing"):
+            messages = {
+                "skipped:duplicate_signup": "Essa pessoa já participa por outro cadastro com o mesmo e-mail.",
+                "skipped:existing_needs_review": "Há participação pausada ou repetida com este e-mail: confira em Clientes.",
+                "skipped:not_verified": "A cliente ainda não confirmou o e-mail.",
+                "skipped:withdrawn": "A cliente desistiu do clube.",
+                "skipped:already_member": "Essa pessoa já participa do clube.",
+            }
+            return secure(Response({"detail": messages.get(outcome, "Não foi possível ativar agora."),
+                                    "outcome": outcome}, status=409))
+        participant_id = EnrollmentSubmission.objects.filter(pk=submission_id).values_list(
+            "participant_id", flat=True).first()
+        from apps.sales.online import queue_credit_since_join
+        queue_credit_since_join(participant_id)
+        return secure(Response({"outcome": outcome, "participant_id": str(participant_id)}))
 
 
 def _token(request):
@@ -215,8 +266,6 @@ class PublicInvitationView(APIView):
     http_method_names = ["post", "options"]
 
     def post(self, request):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         if _limit_public(request):
             return secure(Response({"detail": "Muitas tentativas. Tente depois."}, status=429))
         if not valid_object(request, ("token",)):
@@ -229,7 +278,8 @@ class PublicInvitationView(APIView):
         ).first()
         if (not invitation or invitation.consumed_at is not None
                 or invitation.expires_at <= timezone.now()
-                or not invitation.terms.active):
+                or not invitation.terms.active
+                or not public_signup_open(invitation.tenant, terms=invitation.terms)):
             return secure(Response({"detail": "Convite inválido ou expirado."}, status=410))
         return secure(Response({
             "mode": "explicit_consent_only",
@@ -248,8 +298,6 @@ class PublicAcceptView(APIView):
 
     @transaction.atomic
     def post(self, request):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         if _limit_public(request):
             return secure(Response({"detail": "Muitas tentativas. Tente depois."}, status=429))
         if not valid_object(
@@ -269,12 +317,13 @@ class PublicAcceptView(APIView):
             validate_email(email)
         except ValidationError:
             return secure(Response({"detail": "Informe um e-mail válido."}, status=400))
-        invitation = EnrollmentInvite.objects.select_for_update().select_related("terms").filter(
+        invitation = EnrollmentInvite.objects.select_for_update().select_related("tenant", "terms").filter(
             token_digest=digest(token),
         ).first()
         if (invitation is None or invitation.consumed_at is not None
                 or invitation.expires_at <= timezone.now()
-                or not invitation.terms.active):
+                or not invitation.terms.active
+                or not public_signup_open(invitation.tenant, terms=invitation.terms)):
             return secure(Response({"detail": "Convite inválido ou já utilizado."}, status=410))
         now = timezone.now()
         terms_digest = hashlib.sha256(

@@ -36,7 +36,7 @@ for (const width of [390, 768, 1440]) {
     await expect(menu.getByRole("button",{name:"Início"})).toBeVisible();
     await expect(menu.getByRole("button",{name:"Clientes"})).toBeVisible();
     await expect(menu.getByRole("button",{name:"Resultados"})).toBeVisible();
-    await expect(menu.getByRole("button",{name:/Campanhas/})).toBeVisible();
+    await expect(menu.getByRole("button",{name:/Campanhas/})).toHaveCount(0);   // saiu do menu
     await expect(menu.getByRole("button",{name:/Sair da conta/})).toBeAttached();
     await menu.getByRole("button",{name:"Clientes"}).click();
     await expect(page.getByRole("heading",{name:"Quem faz parte do clube",exact:true})).toBeVisible();

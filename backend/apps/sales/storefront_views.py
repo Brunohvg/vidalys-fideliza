@@ -1,0 +1,97 @@
+"""Rotas públicas que a vitrine da loja consome.
+
+São as duas únicas rotas do sistema que respondem para outro domínio, porque a
+vitrine roda em bibelo.com.br e a API está em outro lugar. Por isso elas são
+deliberadamente burras:
+
+  - não leem sessão, não leem cookie e não aceitam credencial;
+  - devolvem `Access-Control-Allow-Origin: *` SEM
+    `Access-Control-Allow-Credentials`. A combinação perigosa é origem aberta
+    COM credencial: aí qualquer site lê a resposta autenticada de quem está
+    logado. Sem credencial, uma resposta que não tem nada de pessoal pode ser
+    lida por qualquer um, porque é a mesma coisa que já está escrita na vitrine
+    da loja;
+  - não recebem e-mail, telefone, documento nem token de ninguém. Se um dia
+    alguém quiser pôr saldo aqui, vai ter que mudar este arquivo inteiro, e é de
+    propósito que seja difícil.
+
+Limite de uso é por IP e por minuto: são rotas abertas, e aberta sem limite é
+rota que alguém usa para medir a sua infraestrutura.
+"""
+import hashlib
+
+from django.conf import settings
+from django.core.cache import cache
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from .storefront import MAX_AMOUNT_CENTS, earning_for, program
+
+RATE_PER_MINUTE = 120
+
+
+def _open(response, *, seconds=60):
+    """Cabeçalhos de uma resposta pública e sem nada pessoal dentro."""
+    response["Access-Control-Allow-Origin"] = "*"
+    response["Access-Control-Allow-Methods"] = "GET, HEAD, OPTIONS"
+    response["Access-Control-Max-Age"] = "600"
+    # Sem Access-Control-Allow-Credentials. Ver o cabeçalho do módulo.
+    response["Cache-Control"] = f"public, max-age={seconds}"
+    response["Vary"] = "Origin"
+    response["Referrer-Policy"] = "no-referrer"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+def _throttled(request):
+    peer = request.META.get("REMOTE_ADDR", "")
+    suffix = hashlib.sha256((settings.SECRET_KEY + peer).encode("utf-8")).hexdigest()[:28]
+    key = f"fideliza:storefront:{suffix}"
+    if cache.add(key, 1, timeout=60):
+        return False
+    try:
+        return cache.incr(key) > RATE_PER_MINUTE
+    except ValueError:
+        return False
+
+
+class StorefrontProgramView(APIView):
+    """O clube desta loja, em regras públicas. Sem nada de ninguém."""
+    permission_classes = [AllowAny]
+    authentication_classes = []            # não lê sessão: ver o cabeçalho do módulo
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request, store_id):
+        if _throttled(request):
+            return _open(Response({"detail": "Muitas consultas. Tente mais tarde."}, status=429),
+                         seconds=0)
+        data = program(store_id)
+        if data is None:
+            return _open(Response({"detail": "Loja sem clube."}, status=404), seconds=0)
+        return _open(Response(data))
+
+
+class StorefrontEarningView(APIView):
+    """Quanto este carrinho renderia, pela mesma conta que credita de verdade."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    http_method_names = ["get", "head", "options"]
+
+    def get(self, request, store_id):
+        if _throttled(request):
+            return _open(Response({"detail": "Muitas consultas. Tente mais tarde."}, status=429),
+                         seconds=0)
+        raw = request.query_params.get("amount_cents", "")
+        if (not raw.isascii() or not raw.isdecimal() or len(raw) > 9):
+            return _open(Response({"detail": "Informe o total do carrinho em centavos."},
+                                  status=400), seconds=0)
+        amount = int(raw)
+        if amount > MAX_AMOUNT_CENTS:
+            return _open(Response({"detail": "Total do carrinho fora da faixa."}, status=400),
+                         seconds=0)
+        data = earning_for(store_id, amount)
+        if data is None:
+            return _open(Response({"detail": "Loja sem clube."}, status=404), seconds=0)
+        # Resposta curta: a regra pode mudar no painel a qualquer momento.
+        return _open(Response(data), seconds=30)

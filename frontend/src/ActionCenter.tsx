@@ -14,7 +14,7 @@ import "./loyalty-dashboard.css";
    clientes recentes. Só números reais: dado indisponível aparece como "—",
    nunca como zero, e nunca conta como passo concluído. */
 
-type Destination="program"|"clients"|"sales"|"campaign"|"catalog"|"results"|"settings";
+type Destination="program"|"clients"|"sales"|"results"|"settings";
 type Data={
  participants:ParticipantDirectoryResponse|null;
  integration:NuvemshopConnectionStatus|null;

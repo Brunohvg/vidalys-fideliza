@@ -3,6 +3,8 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import Portal from "./Portal";
 import MerchantLinkLanding from "./MerchantLinkLanding";
+import InstallLanding from "./InstallLanding";
+import OperatorPanel from "./OperatorPanel";
 import PublicEnrollment from "./PublicEnrollment";
 import MemberClub from "./MemberClub";
 import EmailAction from "./EmailAction";
@@ -34,6 +36,8 @@ const content = moved ? null : (() => {
     case "demo": return <App />;
     case "marketing": return <MarketingSite />;
     case "member": return <MemberClub />;
+    case "install": return <InstallLanding />;
+    case "operator": return <OperatorPanel />;
     case "merchant-auth": return <MerchantLinkLanding />;
     case "merchant": return <Portal />;
     default: return <main className="route-not-found">

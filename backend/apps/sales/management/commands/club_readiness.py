@@ -27,7 +27,7 @@ FLAGS = (
     ("FIDELIZA_NUVEMSHOP_COUPON_OUTBOUND_ENABLED", "Criação de cupons"),
     ("FIDELIZA_EMAIL_DELIVERY_ENABLED", "Envio de e-mails"),
 )
-ROUTINES = ("sales.online_coupon_refresh", "sales.pilot_wallet_scan")
+ROUTINES = ("sales.online_coupon_refresh", "sales.pilot_wallet_scan", "sales.club_monthly_summary")
 
 
 class Command(BaseCommand):

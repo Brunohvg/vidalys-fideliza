@@ -302,8 +302,8 @@ def issue_coupon(participant, *, reward_id=None, opener=None):
             discount, minimum, reward, source = amount, gift.giftback_min_order_cents, None, OnlineCoupon.Source.GIFTBACK
             minimum = max(minimum, discount + 1)
         else:
-            reward = _rewards_qs(tenant.pk).filter(pk=reward_id).first() if reward_id else None
-            if reward is None or "nuvemshop" not in (reward.allowed_channels or ""):
+            reward = _rewards_qs(tenant.pk, "nuvemshop").filter(pk=reward_id).first() if reward_id else None
+            if reward is None:
                 raise CouponUnavailable("Esta recompensa não pode ser usada no site.")
             if _used(reward) + OnlineCoupon.objects.filter(reward=reward).exclude(
                     state__in=(OnlineCoupon.State.CANCELLED, OnlineCoupon.State.EXPIRED,
@@ -512,6 +512,7 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
     - CONCESSÃO (saldo novo): só com grant=True, isto é, depois de a reconsulta confirmar
       identidade coerente e titularidade, e com o clube podendo operar.
     """
+    from apps.billing.access import grants_allowed
     from .policy import can_operate
     pilot = CounterPilot.objects.filter(tenant=tenant).first()
     if pilot is None:
@@ -538,7 +539,8 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
         ref = f"site:{order_id}"
         lot = PointLot.objects.filter(tenant=tenant, source_reference=ref).first()
         if (grant and participant and pilot.online_earning and paid and lot is None
-                and can_operate(tenant, "site_earn")):
+                and can_operate(tenant, "site_earn")
+                and grants_allowed(tenant)):
             buyer, why = club_buyer(tenant, order, participant)
             if buyer and require_paid_at and _paid_at(order) is None:
                 buyer, why = None, "paid_at_missing"     # sem data confiável: conferência, nunca automático

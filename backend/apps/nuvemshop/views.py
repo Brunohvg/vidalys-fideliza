@@ -25,6 +25,7 @@ from apps.costs.models import CostItem
 from apps.tenants.models import Tenant, TenantMembership
 from .models import NuvemshopInstallation, OAuthAttempt
 from .order_readonly import REFUSED_DETAIL
+from .app_install import ClaimError, claim_install, install_from_app_store
 from .provider import OAuthExchangeError, exchange_code
 from .security import (AUTHORIZE_HOST, OAuthConfigurationError, config,
                        decrypt_token, digest, encrypt_token)
@@ -203,14 +204,39 @@ def _queue_webhooks(tenant_id):
         logger.warning("nuvemshop order_webhooks enqueue_failed tenant=%s", tenant_id)
 
 
+def _install_result(status, token=None):
+    """Instalação pela loja de aplicativos: o navegador vai para a tela de posse."""
+    response = HttpResponse(status=303)
+    if status == "claim":
+        response["Location"] = "/instalar?reivindicacao=" + quote(token, safe="")
+    else:
+        response["Location"] = "/instalar?resultado=" + status
+    response["Referrer-Policy"] = "no-referrer"
+    response["Cache-Control"] = "no-store, max-age=0"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
 @never_cache
 @require_GET
 def oauth_callback(request):
     # O redirecionamento da Nuvemshop é GET; state fornece proteção CSRF própria.
-    if not request.user.is_authenticated or not request.is_secure():
-        return _safe_result("failed")
     state = request.GET.get("state", "")
     code = request.GET.get("code", "")
+    if not state:
+        # Veio da loja de aplicativos: só `code`, sem state e sem ninguém logado.
+        # A loja nasce em rascunho e espera dono; nada é concedido aqui.
+        if not request.is_secure() or not (6 <= len(code) <= 1024):
+            return _install_result("failed")
+        try:
+            if request.get_host() != urlsplit(config().callback_url).netloc:
+                return _install_result("failed")
+        except OAuthConfigurationError:
+            return _install_result("failed")
+        status, token = install_from_app_store(code)
+        return _install_result(status, token)
+    if not request.user.is_authenticated or not request.is_secure():
+        return _safe_result("failed")
     if not (16 <= len(state) <= 200 and 6 <= len(code) <= 1024):
         return _safe_result("failed")
     try:
@@ -286,6 +312,30 @@ def oauth_callback(request):
         return _safe_result("scopes" if "Permissões" in str(exc) else "failed")
     except (OAuthConfigurationError, IntegrityError, Tenant.DoesNotExist):
         return _safe_result("failed")
+
+
+class InstallClaimView(APIView):
+    """Quem acabou de instalar pela loja de aplicativos assume a loja.
+
+    Exige sessão: o vínculo nasce da pessoa autenticada agora, não do `code`.
+    O link é de uso único e vence em uma hora.
+    """
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {"token", "store_name"}:
+            return Response({"detail": "Dados da instalação inválidos."}, status=400)
+        try:
+            tenant = claim_install(token=data.get("token"), user=request.user,
+                                   store_name=data.get("store_name"))
+        except ClaimError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        return Response({
+            "tenant_id": str(tenant.pk), "store_slug": tenant.slug,
+            "store_name": tenant.name, "store_id": tenant.external_store_id,
+        }, status=201)
 
 
 class LiveCatalogPreviewView(APIView):

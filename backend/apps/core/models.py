@@ -62,6 +62,7 @@ class EmailDispatch(models.Model):
         WITHDRAW = "withdraw", "Retirada de participante"
         MEMBER = "member", "Acesso ao clube do consumidor"
         NOTICE = "notice", "Aviso de saldo do clube"
+        SUMMARY = "summary", "Resumo mensal do lojista"
 
     class State(models.TextChoices):
         QUEUED = "queued", "Aguardando publicação"

@@ -57,19 +57,12 @@ for (const width of [390,768,1440]){
         path:info.outputPath("loyalty-dashboard-"+width+".png"),fullPage:true
       });
 
+      // Campanhas saiu do painel: só salvava rascunho e nunca enviava nada.
+      // O tema continua sendo conferido em Meu clube, que é tela de verdade.
       if(width<=1020)await page.getByRole("button",{name:"Abrir menu"}).click();
-      await page.locator(".portal-nav").getByRole("button",{name:/^Campanhas/}).click();
-      await page.getByRole("button",{name:"Nova campanha"}).click();
-      await expect(page.getByRole("heading",{name:"Qual é o objetivo?"})).toBeVisible();
-      await page.getByRole("button",{name:/Segunda compra/}).click();
-      await page.getByRole("spinbutton",{name:"Pontos extras por pessoa"}).fill("20");
-      await page.getByRole("spinbutton",{name:"Número máximo de pessoas"}).fill("50");
-      await page.getByRole("button",{name:"Próximo"}).click();
-      await page.getByRole("button",{name:"Próximo"}).click();
-      await expect(page.getByRole("heading",{name:"Revise antes de publicar"})).toBeVisible();
-      await expect(page.getByText("20 pontos extras por pessoa",{exact:false})).toBeVisible();
-      await expect(page.getByText("Isso não é um valor em reais",{exact:false})).toHaveCount(0);
-      await expect(page.getByText("Nenhum ponto é creditado e nada é enviado",{exact:false})).toBeVisible();
+      await expect(page.locator(".portal-nav").getByRole("button",{name:/^Campanhas/})).toHaveCount(0);
+      await page.locator(".portal-nav").getByRole("button",{name:/^Meu clube/}).click();
+      await expect(page.getByRole("heading",{name:"Como seu clube funciona",exact:false})).toBeVisible();
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       expect(overflow).toBeLessThanOrEqual(1);
       await page.evaluate(()=>scrollTo(0,0));

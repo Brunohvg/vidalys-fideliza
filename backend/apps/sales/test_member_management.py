@@ -300,6 +300,58 @@ class MemberManagementTests(StoreFixture, TestCase):
             _run_club(event=event, tenant=self.tenant, order=order, grant=True)
         self.assertFalse(PointLot.objects.filter(source_reference="site:9970").exists())
 
+    def test_client_page_shows_balance_by_situation_and_movements(self):
+        from .models import ProgramMode
+        ProgramMode.objects.filter(tenant=self.tenant).update(giftback_hold_days=7)
+        self.paid("9001", 10000)                                           # R$ 10 em carência de 7 dias
+        out = self.api.get(reverse("tenant-participant-detail", kwargs={
+            "tenant_id": self.tenant.id, "participant_id": self.ana.pk}))
+        wallet = out.data["wallet"]
+        self.assertEqual((wallet["available"], wallet["pending"], wallet["reserved"]), (0, 1000, 0))
+        self.assertEqual(wallet["next_release"]["amount"], 1000)
+        self.assertEqual(wallet["recent"][0]["label"], "Compra no site #9001")
+        self.assertEqual((wallet["recent"][0]["delta"], wallet["recent"][0]["status"]), (1000, "Em carência"))
+
+    # ---------- Solicitações = só exceções ----------
+
+    def verified_signup(self, email, name="Bia"):
+        import hashlib
+        from apps.participants.enrollment_models import EnrollmentInvite
+        first = EnrollmentSubmission.objects.get(participant=self.ana)
+        invite = EnrollmentInvite.objects.create(tenant=self.tenant, terms=first.terms,
+                                                 token_digest=hashlib.sha256(email.encode() + name.encode()).hexdigest(),
+                                                 expires_at=timezone.now() + timedelta(hours=1), consumed_at=timezone.now())
+        return EnrollmentSubmission.objects.create(
+            tenant=self.tenant, invitation=invite, terms=first.terms, name=name, email=email,
+            accepted_at=timezone.now(), terms_digest="f" * 64, email_verified_at=timezone.now(),
+            status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+
+    def queue(self):
+        return self.api.get(reverse("tenant-enrollment-submissions", kwargs={"tenant_id": self.tenant.id})).data
+
+    def test_queue_lists_only_real_exceptions_and_activates_through_the_email_path(self):
+        stuck = self.verified_signup("bia@example.invalid")
+        self.verified_signup("ana@example.invalid", name="Ana de novo")       # mesma pessoa, outro cadastro
+        EnrollmentSubmission.objects.filter(participant=self.ana).update(
+            status=EnrollmentSubmission.Status.EMAIL_VERIFIED)               # já participa: nunca entra na fila
+        data = self.queue()
+        self.assertEqual([(i["email"], i["reason"]) for i in data["items"]],
+                         [("bia@example.invalid", "not_activated")])          # repetido de quem já participa: some
+        with mock.patch("apps.sales.online.queue_credit_since_join") as retro:
+            out = self.post("tenant-enrollment-activate", {}, submission_id=stuck.pk)
+        self.assertEqual(out.status_code, 200, out.data)
+        self.assertEqual(out.data["outcome"], "created")
+        retro.assert_called_once()                                            # compras desde a adesão contam
+        self.assertEqual(self.queue()["total"], 0)
+
+    def test_email_confirmed_after_store_signup_closes_the_request(self):
+        from apps.participants.standalone_activation import activate_verified_submission
+        submission = EnrollmentSubmission.objects.get(participant=self.ana)
+        EnrollmentSubmission.objects.filter(pk=submission.pk).update(status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+        self.assertEqual(activate_verified_submission(submission.pk), "skipped:already_member")
+        submission.refresh_from_db()
+        self.assertEqual(submission.status, EnrollmentSubmission.Status.MEMBER)
+
     def test_order_paid_before_joining_never_grants(self):
         before = (self.ana.joined_at - timedelta(days=1)).isoformat()
         order = {"contact_email": "ana@example.invalid", "paid_at": before}

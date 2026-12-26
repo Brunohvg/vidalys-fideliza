@@ -257,6 +257,7 @@
  .clb-big{font-size:44px}
  .clb-switch{flex-wrap:wrap}
  .clb-reward.is-card{flex-wrap:wrap}
+ .clb-reward.is-card>div{flex:1 1 calc(100% - 68px)}
  .clb-reward.is-card>.clb-btn,.clb-reward.is-card>.clb-chip{margin-left:68px}
 }
 @media(max-width:360px){

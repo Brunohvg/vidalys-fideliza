@@ -2,9 +2,13 @@
 
 Roda de hora em hora (Celery Beat) só para lojas com o piloto ativo:
 1. libera os lotes cuja carência acabou (sem depender de alguém abrir o clube);
-2. avisa por e-mail, uma vez por lote e por tipo, quem tem e-mail confirmado
-   e aceitou receber novidades da loja.
-Sem consentimento o aviso é registrado como não enviado, para nunca disparar depois.
+2. avisa por e-mail, uma vez por lote e por tipo, quem tem e-mail confirmado.
+
+Aviso de saldo NÃO é campanha: fala do dinheiro da própria pessoa, do crédito que
+ela ganhou numa compra que fez. Exigir aceite de novidades para mandá-lo deixava
+justamente quem recusou promoção sem saber que o crédito ia vencer. Então o
+aviso segue o aceite do clube, não o de marketing, e por isso não leva oferta
+nenhuma dentro. Quem não quiser nem isso sai do clube pelo link do rodapé.
 """
 import logging
 from datetime import timedelta
@@ -29,12 +33,16 @@ EXPIRY_WINDOW = timedelta(days=5)
 
 
 def recipient(participant):
-    """E-mail confirmado + aceite de novidades + participação ativa; senão None."""
+    """E-mail confirmado + participação ativa; senão None.
+
+    Sem aceite de novidades: o aviso é sobre o saldo da própria pessoa, não é
+    promoção. Quem recusou ofertas continua sabendo que o crédito vence.
+    """
     if participant.status != ProgramParticipant.Status.ACTIVE:
         return None
     enrollment = getattr(participant, "local_enrollment", None)
-    if (enrollment is None or enrollment.email_verified_at is None or enrollment.withdrawn_at is not None
-            or not enrollment.marketing_opt_in or not enrollment.email):
+    if (enrollment is None or enrollment.email_verified_at is None
+            or enrollment.withdrawn_at is not None or not enrollment.email):
         return None
     return enrollment.email
 

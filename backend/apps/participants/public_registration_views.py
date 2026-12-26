@@ -24,6 +24,7 @@ from apps.tenants.club_address import canonical_slug
 from apps.tenants.models import Tenant
 from apps.tenants.branding_models import TenantBranding
 from apps.tenants.settings_views import _display
+from .signup_gate import public_signup_open
 from .enrollment_models import EnrollmentInvite, EnrollmentSubmission, ProgramTerms
 from .enrollment_views import secure, terms_payload, valid_object, _limit_public
 from .email_proof import enqueue_confirmation, email_links_enabled
@@ -46,11 +47,9 @@ class PublicStoreProgramView(APIView):
     http_method_names = ["get", "head", "options"]
 
     def get(self, request, slug):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         tenant = get_object_or_404(Tenant, slug=canonical_slug(slug), status=Tenant.Status.ACTIVE)
         terms = active_terms_for(tenant)
-        if not is_ready(terms):
+        if not public_signup_open(tenant, terms=terms):
             return secure(Response({"detail": "Adesão pública ainda não disponível."}, status=404))
         branding = TenantBranding.objects.filter(tenant=tenant).first()
         return secure(Response({
@@ -71,8 +70,6 @@ class PublicStoreJoinView(APIView):
 
     @transaction.atomic
     def post(self, request, slug):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         if _limit_public(request):
             return secure(Response({"detail": "Muitas tentativas. Tente novamente mais tarde."}, status=429))
         base_fields = ("name", "email", "accepted_terms", "marketing_opt_in", "terms_version")
@@ -105,7 +102,7 @@ class PublicStoreJoinView(APIView):
                 phone_digest, phone_last4 = phone_fields(tenant_id=tenant.pk, raw=raw_phone)
             except ValueError as exc:
                 return secure(Response({"detail": str(exc)}, status=400))
-        if not is_ready(terms):
+        if not public_signup_open(tenant, terms=terms):
             return secure(Response({"detail": "Adesão pública ainda não disponível."}, status=404))
         if version != terms.version:
             return secure(Response({"detail": "O regulamento mudou. Leia a versão atual."}, status=409))

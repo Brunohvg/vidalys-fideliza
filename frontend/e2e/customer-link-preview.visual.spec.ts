@@ -167,3 +167,33 @@ test("Lojista aprova explicitamente vínculo verificado sem conceder recompensas
   expect(approvals).toBe(1);
   await expect(page.getByText("Recompensas ainda não estão disponíveis.",{exact:false})).toBeVisible();
 });
+
+for(const width of [390,1440]){
+  test("Loja com o clube: Solicitações mostra só exceções e ativa pelo caminho do e-mail em "+width+"px",async ({page},info)=>{
+    await page.setViewportSize({width,height:900});
+    await mock(page,true);
+    let queue={mode:"consents_pending_identity_verification",total:1,note:"",club:true,awaiting_email:2,
+      items:[{id:receiptId,name:"Cliente Travada",email:"travada@example.invalid",terms_version:"v1",
+        accepted_at:"2026-11-11T11:00:00Z",marketing_opt_in:false,status:"email_verified",reason:"not_activated"}]};
+    await page.route("**/api/v1/tenants/**/enrollment-submissions/",r=>r.fulfill({contentType:"application/json",body:JSON.stringify(queue)}));
+    let activated=false;
+    await page.route("**/enrollment-submissions/*/activate/",r=>{activated=true;
+      queue={...queue,total:0,items:[]};
+      return r.fulfill({contentType:"application/json",body:JSON.stringify({outcome:"created",participant_id:"p1"})});});
+    await page.goto("/app/visao-geral");
+    if(width<=1020)await page.getByRole("button",{name:"Abrir menu"}).click();
+    await page.locator(".portal-nav").getByRole("button",{name:/^Meu clube/}).click();
+    await page.getByRole("tab",{name:"3. Quem participa"}).click();
+    await page.getByRole("tab",{name:/Solicitações/}).click();
+    await expect(page.getByText("Exceções para revisar")).toBeVisible();
+    await expect(page.getByText("2 pessoas ainda não confirmaram o e-mail",{exact:false})).toBeVisible();
+    await expect(page.getByText("a ativação não rodou",{exact:false})).toBeVisible();
+    await expect(page.getByRole("button",{name:/Conferir cadastro na Nuvemshop|Revisar cadastro/})).toHaveCount(0);
+    await page.screenshot({path:info.outputPath("solicitacoes-excecoes-"+width+".png"),fullPage:true});
+    await page.getByRole("button",{name:"Ativar participação"}).click();
+    await expect(page.getByText("Participação ativada.",{exact:false})).toBeVisible();
+    await expect(page.getByText("Nada para revisar")).toBeVisible();
+    expect(activated).toBe(true);
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
+  });
+}

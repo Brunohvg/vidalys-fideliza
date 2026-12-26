@@ -35,6 +35,8 @@ INSTALLED_APPS = [
     "apps.wallets.apps.WalletsConfig",
     "apps.sales.apps.SalesConfig",
     "apps.points.apps.PointsConfig",
+    "apps.billing.apps.BillingConfig",
+    "apps.operator.apps.OperatorConfig",
     "apps.channels.apps.ChannelsConfig",
     "apps.loyalty.apps.LoyaltyConfig",
 ]
@@ -202,6 +204,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "sales.pilot_wallet_scan",
         "schedule": crontab(minute=20),
     },
+    # Resumo mensal do lojista: o que o clube devolveu nos últimos 30 dias.
+    # Dia 1, fora do pico; a própria tarefa não repete no mesmo mês.
+    "sales-club-monthly-summary": {
+        "task": "sales.club_monthly_summary",
+        "schedule": crontab(day_of_month=1, hour=12, minute=37),
+    },
     # Cupons do clube no site: roda no worker Nuvemshop (token OAuth), depois da liberação.
     "sales-online-coupon-refresh-hourly": {
         "task": "sales.online_coupon_refresh",
@@ -218,7 +226,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # Registro público desativado até a homologação do fluxo de dados pessoais.
-FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", False)
+# Freio de emergência do provedor, não interruptor de produto: ligado por padrão.
+# Quem decide se a adesão abre é cada loja (apps/participants/signup_gate.py).
+FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", True)
 
 # Programa independente: ativar somente após homologar adesão manual e duplicidades.
 FIDELIZA_STANDALONE_MEMBERSHIP_ENABLED = env_bool(
@@ -263,7 +273,8 @@ FIDELIZA_AUTO_CUSTOMER_LINK_ENABLED = env_bool(
 
 # Contrato SMTP compatível com Mérito/QueroLink, isolado por aplicação no Coolify.
 # Desabilitado até que remetente Vidalys e credenciais sejam validados.
-FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", False)
+# Sem e-mail a cliente não recebe o código e não entra no clube: ligado por padrão.
+FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", True)
 FIDELIZA_PUBLIC_BASE_URL = os.getenv("FIDELIZA_PUBLIC_BASE_URL", "").strip()
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")

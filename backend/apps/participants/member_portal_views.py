@@ -35,6 +35,7 @@ from apps.tenants.branding_models import TenantBranding
 from apps.tenants.models import Tenant
 from apps.tenants.settings_views import _display
 from .email_proof import digest, email_links_enabled, make_code, make_token
+from .signup_gate import public_signup_open
 from .enrollment_models import (
     EnrollmentSubmission, MemberAccessChallenge, ProgramTerms,
 )
@@ -355,10 +356,7 @@ class MemberClubPublicView(APIView):
             "store_slug": tenant.slug,
             "branding": _display(tenant, brand),
             "terms": terms_payload(terms) if terms else None,
-            "signup_available": bool(
-                settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED and terms
-                and len(terms.privacy_notice.strip()) >= 120
-            ),
+            "signup_available": public_signup_open(tenant, terms=terms),
             "points_enabled": live or _counter_pilot(tenant),
             "channels": _channels(tenant),
             "rewards_enabled": live,
@@ -565,6 +563,17 @@ class MemberClubMeView(APIView):
             tenant, points_balance=ledger["points_balance"] if ledger else None,
             live=live,
         )
+        redeem = None
+        if counter_pilot and ledger is not None:
+            # Loja com o clube: UMA decisão por recompensa, a mesma que o cupom do site e o
+            # vale do caixa exigem. O motor antigo (redemption_enabled/live) não opina aqui.
+            from apps.sales.redeem import channels_open, reward_availability
+            redeem = channels_open(tenant)
+            availability = reward_availability(tenant, available=ledger["points_balance"],
+                                               pending=ledger["points_pending"])
+            for item in published_rewards:
+                item["availability"] = availability.get(item["id"], {
+                    "state": "unavailable", "missing": 0, "site": False, "counter": False})
         return secure(Response({
             "store_name": tenant.name,
             "display_name": submission.name,
@@ -590,6 +599,7 @@ class MemberClubMeView(APIView):
             "channels": _channels(tenant),
             "program": _program(tenant),
             "site": _site(tenant, participant) if counter_pilot else None,
+            "redeem": redeem,
             **vip,
             **cashback,
             "missions": missions,

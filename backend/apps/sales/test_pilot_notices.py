@@ -65,7 +65,9 @@ class PilotNoticeTests(TestCase):
         )
         return lot
 
-    def test_release_then_notify_once_and_only_with_consent(self):
+    def test_release_notifies_once_even_who_refused_offers(self):
+        # Aviso de saldo não é campanha: Bia recusou novidades e mesmo assim precisa
+        # saber do crédito dela. Quem recusou promoção era justamente quem ficava sem saber.
         ana_lot = self.lot(self.ana, unlock_days=-1, expire_days=60, ref="ana-1")
         bia_lot = self.lot(self.bia, unlock_days=-1, expire_days=60, ref="bia-1")
         self.lot(self.ana, unlock_days=3, expire_days=60, ref="ana-future")
@@ -74,11 +76,26 @@ class PilotNoticeTests(TestCase):
             again = scan_tenant(self.tenant)
         self.assertEqual(lot_balances(ana_lot)["available"], 300)        # liberado sem ninguém abrir o clube
         self.assertEqual(lot_balances(bia_lot)["available"], 300)
-        self.assertEqual(first["released"], 1)                            # só Ana aceitou novidades
+        self.assertEqual(first["released"], 2)
         self.assertEqual(again["released"], 0)                            # nunca repete
         self.assertEqual(CreditNotice.objects.filter(kind="released").count(), 2)
-        self.assertFalse(CreditNotice.objects.get(lot=bia_lot).emailed)
-        self.assertEqual(EmailDispatch.objects.filter(kind="notice").count(), 1)
+        self.assertTrue(CreditNotice.objects.get(lot=bia_lot).emailed)
+        self.assertEqual(EmailDispatch.objects.filter(kind="notice").count(), 2)
+
+    def test_notice_stops_for_who_left_or_was_paused(self):
+        from apps.participants.models import ProgramParticipant
+        self.lot(self.ana, unlock_days=-1, expire_days=60, ref="ana-pausada")
+        self.lot(self.bia, unlock_days=-1, expire_days=60, ref="bia-saiu")
+        ProgramParticipant.objects.filter(pk=self.ana.pk).update(status=ProgramParticipant.Status.PAUSED)
+        self.bia.local_enrollment.withdrawn_at = timezone.now()
+        self.bia.local_enrollment.save(update_fields=["withdrawn_at"])
+        with mock.patch("apps.core.delivery_tracking.transaction.on_commit", lambda fn: None):
+            result = scan_tenant(self.tenant)
+        self.assertEqual(result["released"], 0)
+        self.assertEqual(EmailDispatch.objects.filter(kind="notice").count(), 0)
+        # Bia saiu: o lote dela liberou, virou aviso e ficou sem envio. Ana está
+        # pausada: o lote dela nem é liberado, então não há o que avisar.
+        self.assertEqual(CreditNotice.objects.filter(emailed=False).count(), 1)
 
     def test_expiring_window_and_pilot_off(self):
         soon = self.lot(self.ana, unlock_days=-20, expire_days=4, ref="ana-soon")

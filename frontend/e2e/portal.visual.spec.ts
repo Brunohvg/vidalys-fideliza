@@ -22,43 +22,6 @@ async function mockAuthenticated(page: Page) {
   }));
 }
 
-async function enterMargin(page: Page, width: number) {
-  await page.goto("/app/visao-geral");
-  await expect(page.getByRole("heading", { name: "Seu clube hoje" })).toBeVisible();
-  await page.goto("/app/ferramentas/margem");
-  if (width <= 1020) {
-    await expect.poll(async () => page.locator(".portal-side").evaluate(
-      node => node.getBoundingClientRect().right
-    )).toBeLessThan(2);
-  }
-  await expect(page.getByRole("heading", { name: "Quanto pode custar uma recompensa?" })).toBeVisible();
-}
-
-for (const width of [390, 768, 1440]) {
- test("portal simula custo dos pontos sem pedir acesso financeiro em "+width+"px",
- async({page},testInfo)=>{
-  await page.setViewportSize({width,height:width===390?844:900});
-  await mockAuthenticated(page);
-  let attempts=0;
-  await page.route("**/api/v1/tenants/**/margin-simulations/",route=>{
-   attempts+=1;
-   return route.fulfill({status:405,contentType:"application/json",
-    body:JSON.stringify({detail:"Simulação não permitida."})});
-  });
-  await enterMargin(page,width);
-  await expect(page.getByText("Isso não é o lucro da loja.",{exact:false})).toBeVisible();
-  await page.getByRole("textbox",{name:"Valor da próxima compra"}).fill("200,00");
-  await page.getByRole("textbox",{name:"Desconto por recompensa"}).fill("5,00");
-  await page.getByRole("spinbutton",{name:"Quantidade máxima de resgates"}).fill("20");
-  await expect(page.getByText("R$ 100,00",{exact:false})).toBeVisible();
-  await expect(page.getByText("R$ 195,00",{exact:false})).toBeVisible();
-  expect(attempts).toBe(0);
-  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-  await page.screenshot({path:testInfo.outputPath("simple-cost-"+width+".png"),fullPage:true});
- });
-}
-
 test("a tela de login não expõe números demonstrativos", async ({ page }) => {
   await page.route("**/api/v1/auth/session/", route => route.fulfill({
     status: 200, contentType: "application/json",

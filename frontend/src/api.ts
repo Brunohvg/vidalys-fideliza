@@ -30,6 +30,9 @@ export type TenantPreferences = {
   branding: TenantBranding; public_link: null;
   features: {
     public_signup_enabled: boolean;
+    /** Por que a adesão desta loja ainda não abriu. Vazio = aberta. */
+    signup_blockers?: string[];
+    subscription?: SubscriptionView;
     email_delivery_enabled: boolean;
     customer_preview_enabled: boolean;
     cashback_activation_enabled: false;
@@ -358,7 +361,7 @@ export type CounterWallet={
 export type CounterPilotState={
   allowed:boolean;active:boolean;per_sale_cap_points:number;budget_points:number;issued_points:number;
   activated_at:string|null;paused_at:string|null;
-  rule:{points:number;per_cents:number;hold_days:number;validity_days:number}|null;counter_rewards:number;
+  rule:{points:number;per_cents:number;hold_days:number;validity_days:number}|null;counter_rewards:number;site_rewards?:number;
   program?:ProgramInfo;notices?:{reachable_members:number;emails_queued:number};site?:SiteState|null;
   operation?:OperationState;channels?:ClubChannels;
 };
@@ -395,6 +398,13 @@ export type ParticipantDetail = {
   profile:{email_verified:boolean;marketing_opt_in:boolean;birth_day:number|null;birth_month:number|null;terms_version:string};
   sales:{id:string;channel:string;reference:string;amount_cents:number;at:string|null;state:string;order_status:string}[];
   offers:MemberOffer[];program?:ProgramInfo;channels?:ClubChannels;
+  wallet?:ClientWallet;awaiting_review?:number;
+};
+/** Saldo da cliente por situação (ledger). A liberação é automática pelo prazo da regra. */
+export type ClientWallet = {
+  available:number;pending:number;reserved:number;
+  next_release:{at:string;amount:number}|null;next_expiry:{at:string;amount:number}|null;
+  recent:{id:string;kind:string;label:string;status:string;delta:number;amount:number;at:string}[];
 };
 export type ProgramParticipant = {
   id: string;
@@ -446,6 +456,7 @@ export type ProgramTerms = {
 export type ProgramTermsStatus = {
   mode: "approval_required";
   public_signup_enabled: boolean;
+  signup_blockers?: string[];
   terms: ProgramTerms | null;
 };
 export type CustomerLinkApproved = {
@@ -466,10 +477,13 @@ export type EnrollmentPending = {
   id: string; name: string; email: string; terms_version: string;
   accepted_at: string; marketing_opt_in: boolean;
   status: "pending_verification" | "email_verified";
+  /** Loja com o clube: por que não entrou sozinha. */
+  reason?: "not_activated" | "duplicate" | "existing_needs_review" | null;
 };
 export type EnrollmentPendingList = {
   mode: "consents_pending_identity_verification";
   total: number; items: EnrollmentPending[]; note: string;
+  club?: boolean; awaiting_email?: number;
 };
 export type InvitationCreated = {
   mode: "invitation_only"; token: string; expires_at: string;
@@ -761,17 +775,21 @@ export const merchantApi = {
       "/enrollment-submissions/" + encodeURIComponent(submissionId) +
       "/customer-match/preview/", {}
     ),
+  activateEnrollment: (tenantId:string, submissionId:string) =>
+    postJson<{outcome:string;participant_id:string}>(
+      "/api/v1/tenants/" + encodeURIComponent(tenantId) +
+      "/enrollment-submissions/" + encodeURIComponent(submissionId) + "/activate/", {}),
   approveCustomerLink: (tenantId:string, submissionId:string, customerId:string) =>
     postJson<CustomerLinkApproved>(
       "/api/v1/tenants/" + encodeURIComponent(tenantId) +
       "/enrollment-submissions/" + encodeURIComponent(submissionId) +
       "/customer-match/approve/", {customer_id:customerId, confirm:true}
     ),
-  participantWallet: (tenantId: string, participantId: string) =>
-    getJson<CashbackWalletView>(
-      "/api/v1/tenants/" + encodeURIComponent(tenantId) +
-      "/participants/" + encodeURIComponent(participantId) + "/wallet/"
-    ),
+  /** Fim da instalação pela loja de aplicativos: liga a loja a quem está logado. */
+  claimInstall:(token:string,storeName?:string)=>
+    postJson<{tenant_id:string;store_slug:string;store_name:string;store_id:string}>(
+      "/api/v1/nuvemshop/install/claim/",
+      storeName?{token,store_name:storeName}:{token}),
   recentNuvemshopOrders:(tenantId:string)=>
     getJson<RecentOrdersPreview>("/api/v1/tenants/"+
       encodeURIComponent(tenantId)+"/nuvemshop/orders/recent/preview/"),
@@ -874,7 +892,22 @@ export type MemberClubReward = {
   id:string;title:string;points_cost:number;discount_cents:number;
   min_order_cents:number;redemption_unit:"points"|"cashback";status:"available"|"locked"|"paused"|"sold_out";
   points_missing:number|null;redemption_enabled:boolean;
+  /** Loja com o clube: decisão única do servidor (a mesma que o cupom do site e o vale do caixa exigem). */
+  availability?:RewardAvailability;
 };
+/** Assinatura da loja. Atraso para só o crédito novo: resgate e extrato seguem. */
+export type SubscriptionView = {
+  plan:{code:string;name:string;price_cents:number;max_participants:number|null}|null;
+  provider?:"nuvemshop"|"mercadopago"|"manual";
+  state?:"trialing"|"active"|"past_due"|"canceled"|null;
+  state_label?:string;
+  trial_ends_at?:string|null;period_end?:string|null;
+  grants_allowed:boolean;blockers:string[];
+};
+export type RewardAvailability = {
+  state:"ready"|"waiting"|"missing"|"paused"|"sold_out"|"unavailable";missing:number;site:boolean;counter:boolean;
+};
+export type RedeemChannels = {paused:boolean;site:boolean;counter:boolean};
 export type MemberProfile = {
   display_name:string;email:string;phone_last4:string;
   birth_day:number|null;birth_month:number|null;marketing_opt_in:boolean;
@@ -887,6 +920,7 @@ export type MemberClubPrivate = {
   status:"active"|"paused"|"awaiting_link";joined_at:string|null;
   terms:ProgramTerms;
   points_balance:number|null;points_pending:number|null;points_expiring:number|null;
+  redeem?:RedeemChannels|null;
   points_status:"not_active"|"ledger_only"|"verified"|"counter";
   redemption_place?:"counter"|"site"|null;program?:ProgramInfo;channels?:ClubChannels;
   site?:{coupons_enabled:boolean;coupons:SiteCoupon[]}|null;
@@ -911,9 +945,6 @@ export type EmailActionResult = {
 export const publicEnrollmentApi = {
   club:(slug:string)=>getJson<MemberClubPublic>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/"),
   clubMe:(slug:string)=>getJson<MemberClubPrivate>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/me/"),
-  clubIssueVoucher:(slug:string,rewardId:string)=>postJson<{
-    code:string;voucher_id:string;discount_cents:number;expires_at:string;external_coupon_created:false;
-  }>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/vouchers/issue/",{reward_id:rewardId}),
   clubRequestAccess:(slug:string,email:string)=>postJson<{status:"accepted"}>(
     "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/request/",{email}),
   clubConfirmAccess:(slug:string,token:string,remember=false)=>postJson<{authenticated:true}>(
@@ -948,4 +979,61 @@ export const publicEnrollmentApi = {
   accept: (data:{
     token:string;name:string;email:string;accepted_terms:boolean;marketing_opt_in:boolean;
   }) => postJson<PublicConsentResult>("/api/v1/public/enrollment/accept/",data)
+};
+
+/** Painel do operador da plataforma. Só superusuário; o Django recusa o resto. */
+export type OperatorAttention = {
+  level:"alto"|"medio"|"baixo";
+  code:string;
+  text:string;
+};
+export type OperatorStore = {
+  slug:string; name:string; platform:string; status:string; status_label:string;
+  created_at:string;
+  club:{
+    configured:boolean; active:boolean; mode:string|null; commercial:boolean;
+    counter_enabled:boolean; online_earning:boolean;
+    blockers:string[]; commercial_readiness:string[];
+  };
+  subscription:SubscriptionView;
+  plan_limit:{active:number;limit:number;over:number}|null;
+  signup:{blockers:string[]};
+  participants:{active:number;total:number};
+  reviews:{pending:number;oldest_at:string|null};
+  sales:{total:number;last_at:string|null};
+  integration:{
+    connected:boolean; connected_at:string|null; store_id:string|null;
+    events:number; last_event_at:string|null; stuck_rechecks:number;
+  };
+  attention:OperatorAttention[];
+};
+export type OperatorOverview = {
+  generated_at:string;
+  stores:OperatorStore[];
+  totals:{
+    stores:number; needs_attention:number; high:number; commercial:number;
+    granting:number; participants_active:number; reviews_pending:number;
+  };
+};
+export type OperatorPlans = {
+  plans:{code:string;name:string;price_cents:number;max_participants:number|null;active:boolean}[];
+  states:{value:string;label:string}[];
+  providers:{value:string;label:string}[];
+};
+export type SubscriptionInput = Partial<{
+  plan_code:string; state:string; provider:string;
+  trial_days:number; paid_until:string; note:string;
+}>;
+
+export const operatorApi = {
+  stores: () => getJson<OperatorOverview>("/api/v1/operator/stores/"),
+  plans: () => getJson<OperatorPlans>("/api/v1/operator/plans/"),
+  setOperation: (slug:string, mode:"test"|"commercial") =>
+    postJson<{store_slug:string;mode:string;previous:string}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/operation/",
+      {mode, confirm:mode.toUpperCase()}),
+  setSubscription: (slug:string, changes:SubscriptionInput) =>
+    postJson<{store_slug:string;subscription:SubscriptionView}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/subscription/",
+      {...changes, confirm:"CONFIRMO"}),
 };

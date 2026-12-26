@@ -126,7 +126,7 @@ for(const width of [390,1440]){
     await go(page,width,"Meu clube");
     const steps=page.getByRole("navigation",{name:"Ativação do clube"});
     await expect(steps).toContainText("Giftback em uso");
-    await expect(steps.locator("[aria-current=step]")).toContainText("Ative no balcão");
+    await expect(steps.locator("[aria-current=step]")).toContainText("Ative o clube");
     await steps.getByRole("button",{name:"Ir para a ativação"}).click();
     const card=page.locator("#vf-pilot-card");
     await expect(card).toContainText("R$ 124,00 de R$ 500,00");
@@ -134,7 +134,7 @@ for(const width of [390,1440]){
     await expect(card).toContainText("3 clientes hoje · 2 avisos enviados");
     await card.getByRole("button",{name:"Ativar no balcão"}).click();
     await expect(page.getByText("Ativado. Confirme",{exact:false})).toBeVisible();
-    await expect(steps).toContainText("Ativo: confirme as vendas");
+    await expect(steps).toContainText("Ativo no balcão");
     await noOverflow(page);
     await steps.screenshot({path:info.outputPath("passos-"+width+".png")});
     await card.getByRole("button",{name:"Pausar agora"}).click();

@@ -25,10 +25,7 @@ async function mockMerchant(page:Page) {
       mode:"read_products_only",ready_for_write:false})
   }));
 }
-const toolPaths:Record<string,string>={"Custo dos benefícios":"/app/ferramentas/margem",
-  "Custos dos produtos":"/app/ferramentas/custos","Conciliação":"/app/ferramentas/conciliacao"};
 async function nav(page:Page,name:string,width:number){
-  if(toolPaths[name]){await page.goto(toolPaths[name]);return;}
   if(width<=1020) await page.getByRole("button",{name:"Abrir menu"}).click();
   await page.locator("#portal-sidebar").getByRole("button",{name:new RegExp("^"+name)}).click();
 }
@@ -63,24 +60,6 @@ for(const width of [390,768,1440]) {
       await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(0);
       await page.screenshot({path:info.outputPath("new-clients-"+width+".png"),fullPage:true});
 
-      await nav(page,"Campanhas",width);
-      await page.getByRole("button",{name:"Nova campanha"}).click();
-      await expect(page.getByRole("heading",{name:"Qual é o objetivo?"})).toBeVisible();
-      await page.getByRole("button",{name:/Trazer de volta/}).click();
-      await expect(page.getByRole("heading",{name:"Quanto de bônus?"})).toBeVisible();
-      await page.getByRole("spinbutton",{name:"Pontos extras por pessoa"}).fill("20");
-      await page.getByRole("spinbutton",{name:"Número máximo de pessoas"}).fill("100");
-      await page.getByRole("button",{name:"Próximo"}).click();
-      await page.getByRole("button",{name:"Próximo"}).click();
-      await expect(page.getByRole("heading",{name:"Revise antes de publicar"})).toBeVisible();
-      await expect(page.getByText("20 pontos extras por pessoa",{exact:false})).toBeVisible();
-      await expect(page.getByText("Nenhum ponto é creditado e nada é enviado",{exact:false})).toBeVisible();
-      const geom=await page.evaluate(()=>({doc:document.documentElement.scrollWidth,width:innerWidth}));
-      expect(geom.doc).toBeLessThanOrEqual(geom.width+1);
-      await page.evaluate(()=>window.scrollTo(0,0));
-      await expect.poll(()=>page.evaluate(()=>scrollY)).toBe(0);
-      await page.screenshot({path:info.outputPath("new-campaign-"+width+".png"),fullPage:true});
-      expect(await page.getByRole("button",{name:/Ativar/}).count()).toBe(0);
     });
 }
 test("Ações da loja não fabricam métricas de vendas e encaminham a tarefas",async ({page})=>{
@@ -92,29 +71,7 @@ test("Ações da loja não fabricam métricas de vendas e encaminham a tarefas",
 });
 
 
-test("Custo dos benefícios diferencia custo nominal de contribuição estimada",async({page})=>{
- await page.setViewportSize({width:390,height:844});
- await mockMerchant(page);
- await page.goto("/app/visao-geral");
- await nav(page,"Custo dos benefícios",390);
- await expect(page.getByRole("heading",{name:"Quanto pode custar uma recompensa?"})).toBeVisible();
- await page.getByRole("textbox",{name:"Valor da próxima compra"}).fill("100,00");
- await page.getByRole("textbox",{name:"Desconto por recompensa"}).fill("5,00");
- await expect(page.getByText("R$ 50,00",{exact:false})).toBeVisible();
- await page.getByRole("button",{name:"Ver impacto na margem (opcional)"}).click();
- // Nenhum custo deve ser presumido; o lojista precisa informar a cesta completa.
- await expect(page.getByRole("textbox",{name:"Custo total dos produtos"})).toHaveValue("");
- await expect(page.getByRole("textbox",{name:"Taxas e impostos"})).toHaveValue("");
- await expect(page.getByText("Contribuição indisponível:",{exact:false})).toBeVisible();
- await page.getByRole("textbox",{name:"Custo total dos produtos"}).fill("60,00");
- await page.getByRole("textbox",{name:"Taxas e impostos"}).fill("10,00");
- await page.getByRole("textbox",{name:"Frete subsidiado pela loja"}).fill("5,00");
- await page.getByRole("textbox",{name:"Outras despesas variáveis"}).fill("0,00");
- await expect(page.getByText("Contribuição estimada após desconto:",{exact:false})).toBeVisible();
- await expect(page.getByText("R$ 20,00",{exact:true})).toBeVisible();
- const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
- expect(overflow).toBeLessThanOrEqual(1);
-});
+
 
 
 for(const width of [390,1440]){

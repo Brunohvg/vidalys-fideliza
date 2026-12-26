@@ -13,7 +13,7 @@ from .customer_link_approval import CustomerLinkApproveView
 from .email_views import PublicEmailActionView, PublicWithdrawalRequestView
 from .public_registration_views import PublicStoreJoinView, PublicStoreProgramView
 from .enrollment_views import (
-    InvitationView, PendingEnrollmentsView, ProgramTermsView,
+    InvitationView, ActivateEnrollmentView, PendingEnrollmentsView, ProgramTermsView,
     PublicAcceptView, PublicInvitationView,
 )
 
@@ -60,6 +60,8 @@ urlpatterns = [
          name="tenant-enrollment-invitations"),
     path("tenants/<uuid:tenant_id>/enrollment-submissions/", PendingEnrollmentsView.as_view(),
          name="tenant-enrollment-submissions"),
+    path("tenants/<uuid:tenant_id>/enrollment-submissions/<uuid:submission_id>/activate/",
+         ActivateEnrollmentView.as_view(), name="tenant-enrollment-activate"),
     path("tenants/<uuid:tenant_id>/enrollment-submissions/<uuid:submission_id>/customer-match/preview/",
          CustomerLinkPreviewView.as_view(), name="tenant-customer-match-preview"),
     path("tenants/<uuid:tenant_id>/enrollment-submissions/<uuid:submission_id>/customer-match/approve/",

@@ -71,6 +71,10 @@ async function setup(page:Page,role:"owner"|"analyst"="owner"){
           },
           features:{
             public_signup_enabled:false,
+            signup_blockers:["Publique o regulamento do clube em Configurações."],
+            subscription:{plan:{code:"clube-500",name:"Clube 500",price_cents:7900,max_participants:500},
+              provider:"manual",state:"past_due",state_label:"Em atraso",grants_allowed:false,
+              blockers:["Assinatura em atraso: o clube não concede crédito novo até a regularização."]},
             email_delivery_enabled:false,
             customer_preview_enabled:false,
             cashback_activation_enabled:false,
@@ -280,4 +284,25 @@ test("Canais de venda leva a ativação para Meu clube",async ({page})=>{
   await expect(page.getByText("Pontos e giftback no balcão")).toBeVisible();
   await page.getByRole("button",{name:"Abrir em Meu clube"}).click();
   await expect(page.getByRole("heading",{level:1,name:"Como seu clube funciona"})).toBeVisible();
+});
+
+test("Cadastro público fechado diz o que falta, não culpa o provedor",async ({page})=>{
+  await setup(page,"owner");
+  await page.goto("/app/configuracoes");
+  await section(page,/Página do clube/);
+  const row=page.locator(".vf-row").filter({hasText:"Cadastro aberto ao público"});
+  await expect(row).toContainText("Publique o regulamento do clube");
+  await expect(row).toContainText("Fechado");
+  await expect(page.getByText("Liberação feita pela equipe Vidalys")).toHaveCount(0);
+});
+
+test("Assinatura em atraso avisa o lojista sem assustar a cliente",async ({page})=>{
+  await setup(page,"owner");
+  await page.goto("/app/configuracoes");
+  await section(page,/Página do clube/);
+  const row=page.locator(".vf-row").filter({hasText:"Assinatura"});
+  await expect(row).toContainText("Em atraso");
+  await expect(row).toContainText("não concede crédito novo");
+  // O que a cliente usa não entra nesta conversa.
+  await expect(page.getByText(/resgate.*bloquead|saldo.*cancelad/i)).toHaveCount(0);
 });

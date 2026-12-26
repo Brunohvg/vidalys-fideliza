@@ -348,7 +348,7 @@ function Member({slug,club,me,section,onOpen,onLogout,onChange}:{slug:string;clu
   const verified = (me.points_status==="verified"||me.points_status==="counter") && typeof me.points_balance==="number";
   const balance = typeof me.points_balance==="number" ? me.points_balance : null;
   const rewards = me.available_rewards||[];
-  const ready = rewards.filter(r=>me.redemption_enabled&&r.redemption_enabled&&r.status==="available"&&r.redemption_unit==="points");
+  const ready = rewards.filter(r=>canRedeem(r,me));
   const next = rewards.filter(r=>r.status!=="paused"&&r.status!=="sold_out"&&r.points_cost>0&&(balance===null||r.points_cost>balance))
     .sort((a,b)=>a.points_cost-b.points_cost)[0];
   const earning = club.earning;
@@ -475,16 +475,48 @@ function CounterSheet({me,onClose}:{me:MemberClubPrivate;onClose:()=>void}){
   </div>;
 }
 
+/* Loja com o clube: o servidor decide (availability). Sem o clube, vale o motor antigo. */
+function canRedeem(r:MemberClubReward, me:MemberClubPrivate){
+  if(r.availability) return r.availability.state==="ready";
+  return Boolean(me.redemption_enabled&&r.redemption_enabled&&r.status==="available"&&r.redemption_unit==="points");
+}
+
+const STATE_LABEL:Record<string,string>={paused:"Trocas pausadas",sold_out:"Esgotada",unavailable:"Indisponível agora"};
+
 function rewardState(r:MemberClubReward, me:MemberClubPrivate, balance:number|null){
+  const a=r.availability;
+  if(a){
+    if(a.state==="ready") return a.site?null:"Troque no caixa";
+    if(a.state==="waiting") return "Libera em breve";
+    if(a.state==="missing") return "faltam "+pts(a.missing);
+    return STATE_LABEL[a.state]||"Indisponível agora";
+  }
   if(r.status==="paused") return "Pausada";
   if(r.status==="sold_out") return "Esgotada";
-  if(me.redemption_enabled&&r.redemption_enabled&&r.status==="available"&&r.redemption_unit==="points") return null;
+  if(canRedeem(r,me)) return null;
   if(balance!==null&&balance<r.points_cost) return "faltam "+pts(r.points_cost-balance);
-  if(me.redemption_place==="counter"&&balance!==null) return "Troque no caixa";
   return "Em breve";
 }
 
-type Voucher = {code:string;discount_cents:number;expires_at:string;external_coupon_created:boolean};
+function RedeemNotice({me,verified}:{me:MemberClubPrivate;verified:boolean}){
+  const ch=me.redeem;
+  if(ch){
+    if(ch.paused) return <div className="clb-alert is-info" role="status"><LockKeyhole size={20} aria-hidden="true"/>
+      <div><strong>Trocas pausadas</strong><span>A loja pausou o clube por enquanto. Seus pontos continuam guardados.</span></div></div>;
+    if(ch.site&&ch.counter) return <div className="clb-alert is-info" role="status"><Store size={20} aria-hidden="true"/>
+      <div><strong>Troque no site ou no caixa</strong><span>No site, toque em Cupom para o site e use o código no carrinho. Na loja, diga seu celular ao vendedor.</span></div></div>;
+    if(ch.site) return <div className="clb-alert is-info" role="status"><Store size={20} aria-hidden="true"/>
+      <div><strong>Trocas pelo site</strong><span>Escolha a recompensa e toque em Cupom para o site. O cupom vale uma vez, no carrinho da loja.</span></div></div>;
+    if(ch.counter) return <div className="clb-alert is-info" role="status"><Store size={20} aria-hidden="true"/>
+      <div><strong>Trocas no caixa da loja</strong><span>Na hora de pagar, diga seu celular ao vendedor e peça para usar o vale. O desconto sai na mesma compra.</span></div></div>;
+    return <div className="clb-alert is-info" role="status"><LockKeyhole size={20} aria-hidden="true"/>
+      <div><strong>Trocas indisponíveis agora</strong><span>A loja está ajustando o resgate. Seus pontos continuam guardados.</span></div></div>;
+  }
+  if(me.redemption_enabled) return null;
+  return <div className="clb-alert is-info" role="status"><LockKeyhole size={20} aria-hidden="true"/>
+    <div><strong>Trocas ainda não abertas</strong><span>{verified?"A loja ainda não liberou o resgate.":"Você já pode conhecer as recompensas. A troca abre quando a loja ativar o clube."}</span></div></div>;
+}
+
 
 function Redeem({slug,me,balance,verified,onChange}:{slug:string;me:MemberClubPrivate;balance:number|null;verified:boolean;
   onChange:(me:MemberClubPrivate)=>void}){
@@ -499,32 +531,12 @@ function Redeem({slug,me,balance,verified,onChange}:{slug:string;me:MemberClubPr
      publicEnrollmentApi.clubMe(slug).then(onChange).catch(()=>undefined);}
     finally{setSiteBusy("");}
   };
-  const [busy,setBusy] = useState("");
-  const [issued,setIssued] = useState<Voucher|null>(null);
   const [error,setError] = useState("");
   const rewards = me.available_rewards||[];
-  const redeem = async (r:MemberClubReward) => {
-    if(busy) return;
-    setBusy(r.id);setError("");setIssued(null);
-    try{setIssued(await publicEnrollmentApi.clubIssueVoucher(slug,r.id));}
-    catch(cause){setError(cause instanceof ApiError?cause.message:"Não foi possível trocar agora. Confira o saldo e tente de novo.");}
-    finally{setBusy("");}
-  };
   return <div className="clb-stack">
     <div className="clb-page-head"><h1>Trocar pontos</h1>
       <span>{balance!==null?"Você tem "+pts(balance)+" pontos ("+money(balance)+").":"Seu saldo aparece quando a loja ativar a pontuação."}</span></div>
-    {me.redemption_place==="counter"&&<div className="clb-alert is-info" role="status"><Store size={20} aria-hidden="true"/>
-      <div><strong>Trocas no caixa da loja</strong><span>Na hora de pagar, diga seu celular ao vendedor e peça para usar o vale. O desconto sai na mesma compra.</span></div></div>}
-    {me.redemption_place==="site"&&siteOn&&<div className="clb-alert is-info" role="status"><Store size={20} aria-hidden="true"/>
-      <div><strong>Trocas pelo site</strong><span>Escolha a recompensa e toque em Cupom para o site. O cupom vale uma vez, no carrinho da loja.</span></div></div>}
-    {!me.redemption_enabled&&me.redemption_place!=="counter"&&!(me.redemption_place==="site"&&siteOn)&&<div className="clb-alert is-info" role="status"><LockKeyhole size={20} aria-hidden="true"/>
-      <div><strong>Trocas ainda não abertas</strong><span>{verified?"A loja ainda não liberou o resgate.":"Você já pode conhecer as recompensas. A troca abre quando a loja ativar o clube."}</span></div></div>}
-    {issued&&<section className="clb-card clb-center is-ok" role="status">
-      <span className="clb-badge is-ok"><CheckCircle2 size={28} aria-hidden="true"/></span>
-      <h2>Cupom pronto: <code>{issued.code}</code></h2>
-      <p>{issued.external_coupon_created?"Use no site da loja ou mostre no caixa. ":"Mostre este código no caixa. "}
-        Vale {money(issued.discount_cents)} até {new Date(issued.expires_at).toLocaleDateString("pt-BR")}, uma vez.</p>
-    </section>}
+    <RedeemNotice me={me} verified={verified}/>
     {error&&<div className="clb-alert is-danger" role="alert"><TriangleAlert size={20} aria-hidden="true"/><span>{error}</span></div>}
     {siteCoupons.map(c=><CouponTicket key={c.code||c.title+c.expires_at} coupon={c} counter={me.channels?.counter??true}/>)}
     {rewards.length===0?<section className="clb-card clb-empty"><Gift size={24} aria-hidden="true"/>
@@ -534,12 +546,10 @@ function Redeem({slug,me,balance,verified,onChange}:{slug:string;me:MemberClubPr
       return <li key={r.id} className={"clb-reward is-card"+(state?" is-locked":"")}>
         <span className="clb-reward-ico">{shortMoney(r.discount_cents)}</span>
         <div><strong>{r.title}</strong><span>{pts(r.points_cost)} pontos{r.min_order_cents>0?" · compra mínima "+money(r.min_order_cents):""}</span></div>
-        {siteOn&&balance!==null&&balance>=r.points_cost&&r.status!=="paused"&&r.status!=="sold_out"
+        {(r.availability?r.availability.site:siteOn&&balance!==null&&balance>=r.points_cost&&r.status!=="paused"&&r.status!=="sold_out")
           ?<button type="button" className="clb-btn is-primary is-small" disabled={Boolean(siteBusy)} onClick={()=>void toSite(r)}>
             {siteBusy===r.id?"Gerando…":"Cupom para o site"}</button>
-          :state?<span className="clb-chip">{state}</span>
-          :<button type="button" className="clb-btn is-primary is-small" disabled={Boolean(busy)} onClick={()=>void redeem(r)}>
-            {busy===r.id?"Trocando…":"Trocar"}</button>}
+          :<span className="clb-chip">{state||"Troque no caixa"}</span>}
       </li>;})}</ul>}
   </div>;
 }
@@ -710,7 +720,7 @@ function Profile({slug,club,me,onLogout,onChange}:{slug:string;club:MemberClubPu
     <section className="clb-card" aria-labelledby="clb-notify-title">
       <h2 id="clb-notify-title">Avisos</h2>
       <div className="clb-toggle-row">
-        <div><strong>Ofertas e pontos por e-mail</strong><span>Campanhas, pontos perto de vencer e novidades da loja.</span></div>
+        <div><strong>Ofertas por e-mail</strong><span>Campanhas e novidades da loja. O aviso de saldo liberado ou perto de vencer você recebe de qualquer jeito, porque é sobre o seu saldo.</span></div>
         <button type="button" role="switch" aria-checked={Boolean(me.marketing_opt_in)} aria-label="Receber ofertas por e-mail"
           className={"clb-switch-btn"+(me.marketing_opt_in?" is-on":"")} disabled={busy}
           onClick={()=>void apply({marketing_opt_in:!me.marketing_opt_in},me.marketing_opt_in?"Você não vai mais receber ofertas por e-mail.":"Pronto! Você vai receber as ofertas por e-mail.")}>
