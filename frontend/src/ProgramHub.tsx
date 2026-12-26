@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState,type FormEvent} from "react";
+import ClubFunnelBanner from "./ClubFunnelBanner";
 import CounterPilotCard from "./CounterPilotCard";
 import ProgramModePanel from "./ProgramModePanel";
 import SiteInviteCard from "./SiteInviteCard";
@@ -169,6 +170,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
    <div><span className="vf-eyebrow">Meu clube</span><h1 id="vf-club-title" className="vf-h1">Como seu clube funciona</h1></div>
    <a className="vf-btn" href={clubUrl} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/> Prévia do Meu Clube</a>
   </div>
+  {canEdit&&<ClubFunnelBanner tenantId={tenantId}/>}
   <div className="vf-tabs" role="tablist" aria-label="Áreas do clube">
    {([["ganhar","1. Como ganhar"],["usar","2. Como usar"],["participar","3. Quem participa"],["testar","Testar"]] as [Tab,string][]).map(([key,label])=>
     <button key={key} type="button" role="tab" aria-selected={tab===key} className={"vf-tab"+(tab===key?" is-on":"")}
