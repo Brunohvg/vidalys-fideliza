@@ -2,20 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, Bell, ChevronDown,
   Gift, LayoutDashboard, LoaderCircle,
-  LogOut, Menu, Megaphone, Plus, Search, ShoppingBag, UsersRound, X, BarChart3, HeartHandshake, Settings2
+  LogOut, Menu, Plus, Search, ShoppingBag, UsersRound, X, BarChart3, HeartHandshake, Settings2
 } from "lucide-react";
-import BenefitCostOverview from "./BenefitCostOverview";
 import MerchantAccess from "./MerchantAccess";
-import CampaignGuide from "./CampaignGuide";
 import ParticipantsBoard from "./ParticipantsBoard";
 import ProgramHub, { type ProgramArea } from "./ProgramHub";
 import SalesWorkspace, {type SaleClient} from "./SalesWorkspace";
 import StoreSettings, { type SettingsSection } from "./StoreSettings";
 import ActionCenter, { initialsOf as initials } from "./ActionCenter";
 import ResultsOverview from "./ResultsOverview";
-import CostCatalog from "./CostCatalog";
-import CatalogReconciliation from "./CatalogReconciliation";
-import { ApiError, merchantApi, type CostItem, type SessionInfo, type Store } from "./api";
+import { ApiError, merchantApi, type SessionInfo, type Store } from "./api";
 import { merchantPaths, merchantScreenForPath, type MerchantScreen } from "./routes";
 
 type Screen = MerchantScreen;
@@ -36,19 +32,13 @@ type NavItem = { page: Screen; label: string; Icon: typeof Gift };
 const navItems: NavItem[] = [
   { page: "overview", label: "Início", Icon: LayoutDashboard },
   { page: "program", label: "Meu clube", Icon: HeartHandshake },
-  { page: "campaign", label: "Campanhas", Icon: Megaphone },
   { page: "clients", label: "Clientes", Icon: UsersRound },
   { page: "sales", label: "Vendas", Icon: ShoppingBag },
   { page: "results", label: "Resultados", Icon: BarChart3 },
   { page: "settings", label: "Configurações", Icon: Settings2 },
 ];
-const toolLabels: Partial<Record<Screen, string>> = {
-  margin: "Custo dos benefícios", costs: "Custos dos produtos", catalog: "Conciliação do catálogo",
-};
-/** Ferramentas acendem "Configurações" no menu. */
 /* Telas que já trazem o próprio título no padrão do protótipo. */
-const ownHeader = new Set<Screen>(["overview", "sales", "settings", "program", "campaign", "clients", "results"]);
-const menuPageFor = (page: Screen): Screen => (page in toolLabels ? "settings" : page);
+const ownHeader = new Set<Screen>(["overview", "sales", "settings", "program", "clients", "results"]);
 
 function Symbol({ small = false }: { small?: boolean }) {
   return <img src="/brand-mark.svg" width={small ? 28 : 42} height={small ? 28 : 42} alt="" aria-hidden="true" />;
@@ -74,7 +64,6 @@ export default function Portal() {
       const route = merchantScreenForPath(window.location.pathname);
       if (route) {
         setPage(route);
-        setSeedItem(null);
         setDrawer(false);
       }
     };
@@ -152,7 +141,6 @@ export default function Portal() {
   const [selectedId, setSelectedId] = useState<string>(() =>
     new URLSearchParams(window.location.search).get("nuvemshop_tenant") || ""
   );
-  const [seedItem, setSeedItem] = useState<CostItem | null>(null);
 
   useEffect(() => {
     let current = true;
@@ -236,10 +224,6 @@ export default function Portal() {
     setPage(next);
     setDrawer(false);
     if (compactMenu && drawer) menuButtonRef.current?.focus();
-    if (next !== "margin") setSeedItem(null);
-  };
-  const simulateProduct = (item: CostItem) => {
-    setSeedItem(item); navigate("margin");
   };
   const tenants = session?.authenticated ? session.tenants : [];
   const tenant = tenants.find(value => value.id === selectedId) || tenants[0];
@@ -285,7 +269,7 @@ export default function Portal() {
         <span className="portal-store-avatar" aria-hidden="true">{initials(tenant.name)}</span>
         <div className="portal-store-switch">
           <label htmlFor="portal-tenant" className="portal-sr">Loja selecionada</label>
-          <select id="portal-tenant" value={tenant.id} onChange={e=>{setSelectedId(e.target.value);setSeedItem(null);setPage("overview");}}>
+          <select id="portal-tenant" value={tenant.id} onChange={e=>{setSelectedId(e.target.value);setPage("overview");}}>
             {tenants.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}
           </select>
           {tenants.length>1 && <ChevronDown size={15} aria-hidden="true"/>}
@@ -297,7 +281,7 @@ export default function Portal() {
       </div>}
       <nav className="portal-nav" aria-label="Menu principal">
         {navItems.map(({ page: target, label, Icon }) => <button key={target} type="button" onClick={()=>navigate(target)}
-          className={menuPageFor(page)===target?"is-active":""} aria-current={menuPageFor(page)===target?"page":undefined}>
+          className={page===target?"is-active":""} aria-current={page===target?"page":undefined}>
           <Icon size={20}/> {label}
           {target==="sales" && pendingSales ? <span className="portal-nav-badge"><span aria-hidden="true">{pendingSales}</span><span className="portal-sr">, {pendingSales} para conferir</span></span> : null}</button>)}
       </nav>
@@ -313,7 +297,6 @@ export default function Portal() {
     <div className="portal-main">
       <header className="portal-top">
         <div className="portal-top-title"><button onClick={()=>setDrawer(true)} ref={menuButtonRef} className="portal-menu" aria-label="Abrir menu" aria-controls="portal-sidebar" aria-expanded={compactMenu && drawer}><Menu size={23}/></button>
-          {toolLabels[page] && <><button type="button" className="portal-crumb" onClick={()=>navigate("settings")}>Configurações</button><span className="portal-breadcrumb">/</span><strong>{toolLabels[page]}</strong></>}
         </div>
         {tenant && <form className="portal-search" role="search" onSubmit={event=>{event.preventDefault();setClientQuery(searchDraft.trim());navigate("clients");}}>
           <Search size={17} aria-hidden="true"/>
@@ -331,8 +314,8 @@ export default function Portal() {
       <main className="portal-content">
         {!ownHeader.has(page) && <div className="portal-content-head">
           <div>
-            <h1>{page==="program"?"Seu programa de fidelidade.":page==="clients"?"Participantes do clube.":page==="sales"?"Pedidos e vendas.":page==="campaign"?"Uma campanha em poucos passos.":page==="results"?"Resultados que importam.":page==="margin"?"Quanto custa meu programa?":page==="costs"?"Conheça o custo antes do benefício.":page==="catalog"?"Valide variantes antes de importar.":page==="settings"?"Sua loja, do seu jeito.":"Motor de benefícios."}</h1>
-            <p>{page==="program"?"Recompensas, regra de pontos e participantes — uma área de cada vez.":page==="clients"?"Consulte quem aderiu ao clube e a situação de cada participação.":page==="sales"?"Acompanhe os pedidos da Nuvemshop e registre vendas presenciais sem duplicar compras.":page==="campaign"?"Escolha um objetivo e revise o orçamento antes de agir.":page==="results"?"Acompanhe recompra e retorno quando houver eventos confiáveis.":page==="margin"?"Entenda o custo dos benefícios antes de publicá-los.":page==="costs"?"Cadastro manual complementar quando o custo não vem da loja.":page==="catalog"?"Valide variantes e custos antes de importar.":page==="settings"?"Personalize a identidade do programa e confira a situação das integrações.":"Preparando um motor de pontos e cashback seguro."}</p>
+            <h1>{page==="program"?"Seu programa de fidelidade.":page==="clients"?"Participantes do clube.":page==="sales"?"Pedidos e vendas.":page==="results"?"Resultados que importam.":page==="settings"?"Sua loja, do seu jeito.":"Motor de benefícios."}</h1>
+            <p>{page==="program"?"Recompensas, regra de pontos e participantes — uma área de cada vez.":page==="clients"?"Consulte quem aderiu ao clube e a situação de cada participação.":page==="sales"?"Acompanhe os pedidos da Nuvemshop e registre vendas presenciais sem duplicar compras.":page==="results"?"Acompanhe recompra e retorno quando houver eventos confiáveis.":page==="settings"?"Personalize a identidade do programa e confira a situação das integrações.":"Preparando um motor de pontos e cashback seguro."}</p>
           </div>
         </div>}
 
@@ -354,10 +337,6 @@ export default function Portal() {
             {page==="results" && <ResultsOverview tenantId={tenant.id}
               onClients={()=>navigate("clients")} onSales={()=>navigate("sales")}
               onProgram={()=>navigate("program")} key={tenant.id}/>}
-            {page==="margin" && <BenefitCostOverview initialItem={seedItem} onOpenProgram={()=>navigate("program")} key={tenant.id+":"+(seedItem?.id||"")}/>}
-            {page==="costs" && <CostCatalog tenantId={tenant.id} role={tenant.role} onSimulate={simulateProduct} key={tenant.id}/>}
-            {page==="catalog" && <CatalogReconciliation tenantId={tenant.id} role={tenant.role} onOpenSettings={()=>{setSettingsSection("canais");navigate("settings");}} key={tenant.id}/>}
-            {page==="campaign" && <CampaignGuide tenantId={tenant.id} role={tenant.role} key={tenant.id}/>}
           </>}
         {authError && <div className="portal-auth-error" role="alert">{authError}</div>}
       </main>

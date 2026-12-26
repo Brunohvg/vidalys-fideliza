@@ -207,18 +207,11 @@ for(const width of [320,390,768,1440]){
       ["Meu clube","Como seu clube funciona"],
       ["Clientes","Quem faz parte do clube"],
       ["Vendas","Vendas"],
-      ["Campanhas","Dê um motivo para voltar"],
       ["Resultados","O que o clube trouxe"],
-      ["Custo dos benefícios","Quanto custa meu programa?"],
-      ["Custos dos produtos","Conheça o custo antes do benefício."],
-      ["Conciliação","Valide variantes antes de importar."],
       ["Configurações","Sua loja, do seu jeito"],
     ] as const;
-    const toolPaths:Record<string,string>={"Custo dos benefícios":"/app/ferramentas/margem",
-      "Custos dos produtos":"/app/ferramentas/custos","Conciliação":"/app/ferramentas/conciliacao"};
     for(const [nav,title] of screens){
-      if(toolPaths[nav]){await page.goto(toolPaths[nav]);}
-      else{
+      {
         if(width<=1020)await page.getByRole("button",{name:"Abrir menu"}).click();
         await page.locator("#portal-sidebar").getByRole("button",{name:new RegExp("^"+nav+"(?:\\s|$)")}).click();
       }
