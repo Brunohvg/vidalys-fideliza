@@ -784,6 +784,11 @@ export const merchantApi = {
       "/enrollment-submissions/" + encodeURIComponent(submissionId) +
       "/customer-match/approve/", {customer_id:customerId, confirm:true}
     ),
+  /** Fim da instalação pela loja de aplicativos: liga a loja a quem está logado. */
+  claimInstall:(token:string,storeName?:string)=>
+    postJson<{tenant_id:string;store_slug:string;store_name:string;store_id:string}>(
+      "/api/v1/nuvemshop/install/claim/",
+      storeName?{token,store_name:storeName}:{token}),
   recentNuvemshopOrders:(tenantId:string)=>
     getJson<RecentOrdersPreview>("/api/v1/tenants/"+
       encodeURIComponent(tenantId)+"/nuvemshop/orders/recent/preview/"),

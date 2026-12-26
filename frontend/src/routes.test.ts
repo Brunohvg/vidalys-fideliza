@@ -24,6 +24,9 @@ describe("rotas públicas e privadas", () => {
     expect(entryRoute("/clube/loja-jardim/historico")).toBe("member");
     expect(entryRoute("/clube/loja-jardim/regras/")).toBe("member");
     expect(entryRoute("/confirmar-conta")).toBe("merchant-auth");
+    expect(entryRoute("/instalar")).toBe("install");       // retorno da loja de aplicativos
+    expect(entryRoute("/instalar/")).toBe("install");
+    expect(merchantScreenForPath("/instalar")).toBeNull(); // não é tela do painel
     expect(entryRoute("/redefinir-senha")).toBe("merchant-auth");
     expect(entryRoute("/cadastrar")).toBe("merchant");
     expect(entryRoute("/esqueci-senha")).toBe("merchant");

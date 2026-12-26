@@ -134,3 +134,33 @@ class NuvemshopCouponRevocationAudit(models.Model):
 
     def delete(self, *args, **kwargs):
         raise ValueError("Prova de revogação não pode ser excluída")
+
+
+class NuvemshopInstallClaim(models.Model):
+    """Instalação iniciada na loja de aplicativos da Nuvemshop, à espera de dono.
+
+    O `code` que a Nuvemshop manda prova que quem instalou tinha acesso de
+    administrador àquela loja. NÃO prova quem está no navegador. Então a loja
+    nasce em rascunho e só vira do lojista quando ele entra ou cria a conta e
+    reivindica a instalação: é aí que nasce o vínculo usuário → loja.
+
+    Uso único, com validade curta. O digest guarda o token; o token em si só
+    existe na URL que o navegador do lojista recebeu.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.OneToOneField("tenants.Tenant", on_delete=models.CASCADE,
+                                  related_name="nuvemshop_install_claim")
+    store_id = models.CharField(max_length=64)
+    token_digest = models.CharField(max_length=64, unique=True)
+    expires_at = models.DateTimeField()
+    claimed_at = models.DateTimeField(null=True, blank=True)
+    claimed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["expires_at"], name="nuv_claim_exp_idx")]
+
+    def open_now(self, now=None):
+        from django.utils import timezone as _tz
+        return self.claimed_at is None and self.expires_at > (now or _tz.now())
