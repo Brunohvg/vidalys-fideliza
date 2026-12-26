@@ -3,15 +3,14 @@
 É assim que os primeiros clientes entram: Pix conferido à mão, você registra
 aqui. Nada neste comando mexe em saldo de cliente.
 """
-from datetime import timedelta
-
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.utils import timezone
 
 from apps.tenants.models import Tenant
 from apps.billing.access import snapshot
-from apps.billing.models import Plan, Subscription
+from apps.billing.operations import (BillingOperationError, planned_changes,
+                                     set_subscription)
+from apps.billing.models import Subscription
 
 
 class Command(BaseCommand):
@@ -37,47 +36,21 @@ class Command(BaseCommand):
         if tenant is None:
             raise CommandError("Loja não encontrada.")
 
-        subscription = Subscription.objects.filter(tenant=tenant).select_related("plan").first()
-        if subscription is None and not options["plan"]:
-            raise CommandError("Loja ainda não tem assinatura: informe --plan.")
-        plan = subscription.plan if subscription else None
-        if options["plan"]:
-            plan = Plan.objects.filter(code=options["plan"], active=True).first()
-            if plan is None:
-                raise CommandError("Plano não encontrado ou inativo.")
+        changes = {"plan_code": options["plan"], "state": options["state"],
+                   "provider": options["provider"], "trial_days": options["trial_days"],
+                   "paid_until": options["paid_until"], "note": options["note"]}
+        try:
+            if not options["confirm"]:
+                _, fields = planned_changes(tenant, **changes)
+                self.stdout.write("Nada mudou. Revise e rode de novo com --confirm:")
+                self.stdout.write(f"  loja: {tenant.slug}")
+                for key, value in fields.items():
+                    self.stdout.write(f"  {key}: {value}")
+                return
+            set_subscription(tenant, actor, **changes)
+        except BillingOperationError as exc:
+            raise CommandError(str(exc)) from exc
 
-        now = timezone.now()
-        fields = {"plan": plan, "note": options["note"][:200]}
-        if options["provider"]:
-            fields["provider"] = options["provider"]
-        if options["state"]:
-            fields["state"] = options["state"]
-            fields["canceled_at"] = now if options["state"] == Subscription.State.CANCELED else None
-        if options["trial_days"] is not None:
-            fields["trial_ends_at"] = now + timedelta(days=options["trial_days"])
-            fields.setdefault("state", Subscription.State.TRIALING)
-        if options["paid_until"]:
-            try:
-                end = timezone.datetime.fromisoformat(options["paid_until"])
-            except ValueError as exc:
-                raise CommandError("Use AAAA-MM-DD em --paid-until.") from exc
-            fields["current_period_end"] = timezone.make_aware(
-                end, timezone.get_current_timezone()) if timezone.is_naive(end) else end
-            fields.setdefault("state", Subscription.State.ACTIVE)
-
-        if not options["confirm"]:
-            self.stdout.write("Nada mudou. Revise e rode de novo com --confirm:")
-            self.stdout.write(f"  loja: {tenant.slug}")
-            for key, value in fields.items():
-                self.stdout.write(f"  {key}: {value}")
-            return
-
-        if subscription is None:
-            Subscription.objects.create(tenant=tenant, **fields)
-        else:
-            for key, value in fields.items():
-                setattr(subscription, key, value)
-            subscription.save()
         state = snapshot(tenant)
         self.stdout.write(self.style.SUCCESS(
             f"{tenant.slug}: {state['plan']['name']} · {state['state_label']} · "

@@ -100,6 +100,24 @@ def _failing(pilot, channel):
             if not ok and (channel is None or "all" in scope or channel in scope)]
 
 
+def requirement_blockers(pilot):
+    """O que falta AGORA, no modo em que a loja está. Sem a parte de cobrança."""
+    return _failing(pilot, None)
+
+
+def commercial_readiness(pilot):
+    """O que faltaria se esta loja fosse para comercial hoje, fora a própria liberação.
+
+    O painel do operador precisa desta pergunta antes de liberar. `_failing` não
+    serve: no modo teste ela devolve lista vazia, porque teste não tem requisito
+    extra, e a tela diria "pronta" para uma loja sem regulamento publicado.
+    """
+    if pilot is None:
+        return ["A loja ainda não configurou o clube (Meu clube → Ativar)."]
+    return [text for code, ok, text, _scope in _requirements(pilot)
+            if not ok and code != "approved"]
+
+
 def blockers(pilot):
     out = _failing(pilot, None)
     if pilot is not None:

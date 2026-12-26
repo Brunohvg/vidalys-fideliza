@@ -74,7 +74,7 @@ export function legacyJoinRedirect(pathname: string): string | null {
 }
 
 export type EntryRoute =
-  | "merchant" | "member" | "demo" | "merchant-auth" | "install"
+  | "merchant" | "member" | "demo" | "merchant-auth" | "install" | "operator"
   | "email-action" | "withdrawal" | "enrollment" | "marketing" | "not-found";
 
 export function entryRoute(pathname: string): EntryRoute {
@@ -90,6 +90,8 @@ export function entryRoute(pathname: string): EntryRoute {
   if (path === "/cadastrar" || path === "/esqueci-senha") return "merchant";
   // Retorno da loja de aplicativos da Nuvemshop: tela própria, sem painel por trás.
   if (path === "/instalar") return "install";
+  // Painel da equipe da plataforma. Quem pode entrar quem decide é o Django.
+  if (path === "/operador") return "operator";
   if (path === "/confirmar") return "email-action";
   if (/^\/retirar\/[a-z0-9-]+$/i.test(path)) return "withdrawal";
   if (path === "/participar" || /^\/participar\/[a-z0-9-]+$/i.test(path)) return "enrollment";

@@ -66,9 +66,15 @@ Testes controlados continuam livres; cada item abaixo é **obrigatório antes de
   cancelados e reembolsados chegando e reconsultados; cupons liberados; nenhum cupom sem
   confirmação há mais de 24 h (este só bloqueia novos cupons).
 - Baixas (resgate, estorno, vencimento, devolução de reserva) acontecem mesmo com o clube pausado:
-  pausar não deixa cupom usado sem baixa. Crédito novo, liberação e reserva exigem poder operar.
+  pausar não deixa cupom usado sem baixa. Crédito novo exige poder operar.
+- Reserva NÃO exige poder operar: ela é o primeiro passo do resgate, e quem já tem saldo precisa
+  conseguir usá-lo. Foi um teste quebrando que mostrou isso (ver linha 39b).
 - A flag global `FIDELIZA_POINTS_WRITES_ENABLED` não fura a política em loja com clube; ela só vale
   para o motor antigo, em lojas sem clube.
+
+| 40 | Fase 6: painel do operador | **Feito** | `/operador`, só superusuário: lista de todas as lojas ordenada por urgência, com situação do clube, assinatura, participantes, fila de conferência, saúde da integração e o que falta para liberar o comercial. Duas ações que hoje exigem SSH: liberar/devolver o modo comercial e registrar assinatura, cada uma com confirmação explícita no corpo do pedido e registro em log |
+| 40b | Fase 6: a regra mora no dono do assunto | **Feito** | A permissão de comercial saiu do comando para `sales.operations.set_operation_mode`, e a de assinatura para `billing.operations.set_subscription`. Comando e painel chamam a mesma função: duas cópias da regra envelheceriam diferente, e a diferença só apareceria no dia em que uma loja subisse para comercial sem cumprir requisito |
+| 40c | Fase 6: custo conhecido | **Feito** | Contagens pesadas saem em uma consulta para todas as lojas; assinatura, requisitos e prontidão consultam por loja, porque dependem do regulamento e da integração de cada uma. Cerca de dez consultas por loja. Aceitável com dezenas; passando de ~100 lojas, precisa de cache. O teste `test_cost_per_store_has_a_ceiling` avisa se alguém piorar isso |
 
 ## O que é testado onde
 - **Mocks (CI)**: regras do ledger, cupom incerto, conferência, corrida caixa x site, webhook repetido.

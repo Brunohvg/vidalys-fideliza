@@ -980,3 +980,60 @@ export const publicEnrollmentApi = {
     token:string;name:string;email:string;accepted_terms:boolean;marketing_opt_in:boolean;
   }) => postJson<PublicConsentResult>("/api/v1/public/enrollment/accept/",data)
 };
+
+/** Painel do operador da plataforma. Só superusuário; o Django recusa o resto. */
+export type OperatorAttention = {
+  level:"alto"|"medio"|"baixo";
+  code:string;
+  text:string;
+};
+export type OperatorStore = {
+  slug:string; name:string; platform:string; status:string; status_label:string;
+  created_at:string;
+  club:{
+    configured:boolean; active:boolean; mode:string|null; commercial:boolean;
+    counter_enabled:boolean; online_earning:boolean;
+    blockers:string[]; commercial_readiness:string[];
+  };
+  subscription:SubscriptionView;
+  plan_limit:{active:number;limit:number;over:number}|null;
+  signup:{blockers:string[]};
+  participants:{active:number;total:number};
+  reviews:{pending:number;oldest_at:string|null};
+  sales:{total:number;last_at:string|null};
+  integration:{
+    connected:boolean; connected_at:string|null; store_id:string|null;
+    events:number; last_event_at:string|null; stuck_rechecks:number;
+  };
+  attention:OperatorAttention[];
+};
+export type OperatorOverview = {
+  generated_at:string;
+  stores:OperatorStore[];
+  totals:{
+    stores:number; needs_attention:number; high:number; commercial:number;
+    granting:number; participants_active:number; reviews_pending:number;
+  };
+};
+export type OperatorPlans = {
+  plans:{code:string;name:string;price_cents:number;max_participants:number|null;active:boolean}[];
+  states:{value:string;label:string}[];
+  providers:{value:string;label:string}[];
+};
+export type SubscriptionInput = Partial<{
+  plan_code:string; state:string; provider:string;
+  trial_days:number; paid_until:string; note:string;
+}>;
+
+export const operatorApi = {
+  stores: () => getJson<OperatorOverview>("/api/v1/operator/stores/"),
+  plans: () => getJson<OperatorPlans>("/api/v1/operator/plans/"),
+  setOperation: (slug:string, mode:"test"|"commercial") =>
+    postJson<{store_slug:string;mode:string;previous:string}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/operation/",
+      {mode, confirm:mode.toUpperCase()}),
+  setSubscription: (slug:string, changes:SubscriptionInput) =>
+    postJson<{store_slug:string;subscription:SubscriptionView}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/subscription/",
+      {...changes, confirm:"CONFIRMO"}),
+};
