@@ -31,6 +31,11 @@ class EnrollmentPilotTests(TestCase):
             "body": "Este programa de teste registra um aceite voluntário e não distribui "
                     "descontos, vantagens, pontos ou cashback durante a homologação. "
                     "A participação dependerá da confirmação da identidade pela loja.",
+            # Sem aviso de privacidade a adesão pública não abre: coletar aceite
+            # sem dizer o que se faz com o dado não vale, nem por convite.
+            "privacy_notice": "Guardamos nome, e-mail e o aceite apenas para operar o clube "
+                              "desta loja. Você pode pedir cópia ou exclusão a qualquer momento "
+                              "pelo contato do regulamento.",
         }
 
     def url(self, name, tenant=None):

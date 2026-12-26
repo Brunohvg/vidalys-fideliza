@@ -131,9 +131,8 @@ class InvitationView(APIView):
         member = member_for(request, tenant_id)
         if not can_edit(member):
             return secure(Response({"detail": "Apenas administrador pode gerar convites."}, status=403))
-        blockers = signup_blockers(Tenant.objects.filter(pk=tenant_id).first())
-        if blockers:
-            return secure(Response({"detail": blockers[0], "blockers": blockers}, status=409))
+        # Gerar o link é do lojista e já exige termos aprovados logo abaixo. Quem
+        # barra a adesão de verdade são as rotas públicas, com o portão por loja.
         if not valid_object(request, ()):
             return secure(Response({"detail": "Este convite não recebe dados de clientes."}, status=400))
         Tenant.objects.select_for_update().get(pk=tenant_id)
