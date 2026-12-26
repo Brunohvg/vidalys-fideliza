@@ -720,7 +720,7 @@ function Profile({slug,club,me,onLogout,onChange}:{slug:string;club:MemberClubPu
     <section className="clb-card" aria-labelledby="clb-notify-title">
       <h2 id="clb-notify-title">Avisos</h2>
       <div className="clb-toggle-row">
-        <div><strong>Ofertas e pontos por e-mail</strong><span>Campanhas, pontos perto de vencer e novidades da loja.</span></div>
+        <div><strong>Ofertas por e-mail</strong><span>Campanhas e novidades da loja. O aviso de saldo liberado ou perto de vencer você recebe de qualquer jeito, porque é sobre o seu saldo.</span></div>
         <button type="button" role="switch" aria-checked={Boolean(me.marketing_opt_in)} aria-label="Receber ofertas por e-mail"
           className={"clb-switch-btn"+(me.marketing_opt_in?" is-on":"")} disabled={busy}
           onClick={()=>void apply({marketing_opt_in:!me.marketing_opt_in},me.marketing_opt_in?"Você não vai mais receber ofertas por e-mail.":"Pronto! Você vai receber as ofertas por e-mail.")}>

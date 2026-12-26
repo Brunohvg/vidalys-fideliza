@@ -202,6 +202,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "sales.pilot_wallet_scan",
         "schedule": crontab(minute=20),
     },
+    # Resumo mensal do lojista: o que o clube devolveu nos últimos 30 dias.
+    # Dia 1, fora do pico; a própria tarefa não repete no mesmo mês.
+    "sales-club-monthly-summary": {
+        "task": "sales.club_monthly_summary",
+        "schedule": crontab(day_of_month=1, hour=12, minute=37),
+    },
     # Cupons do clube no site: roda no worker Nuvemshop (token OAuth), depois da liberação.
     "sales-online-coupon-refresh-hourly": {
         "task": "sales.online_coupon_refresh",

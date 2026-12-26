@@ -111,8 +111,11 @@ def send_credit_notice(self, participant_id: str, kind: str, amount: int, expire
             context="Clube " + tenant.name,
             safety_note=("A loja nunca pede senha ou código por e-mail. O saldo só é usado "
                          + ("no caixa ou pelo seu Meu Clube." if on_counter else "pelo seu Meu Clube e no site da loja.")),
-            footer_note=("Você recebe este aviso porque aceitou novidades do clube de " + tenant.name +
-                         ". Para parar, desmarque a opção em Meu Clube → Perfil."),
+            # Não é campanha: é o saldo da própria pessoa. Por isso o motivo é a
+            # participação, e a saída é sair do clube, não desmarcar promoção.
+            footer_note=("Você recebe este aviso porque participa do clube de " + tenant.name +
+                         " e tem saldo em aberto. Para não receber mais, saia do clube em "
+                         "Meu Clube → Perfil."),
         )
         message = EmailMultiAlternatives(subject=subject, body=plain, from_email=settings.DEFAULT_FROM_EMAIL, to=[email])
         message.attach_alternative(html, "text/html")
@@ -143,3 +146,62 @@ def credit_since_join_task(self, participant_id: str, after: str = ""):
     if out.get("cursor"):                   # próximo lote começa depois do último tentado
         credit_since_join_task.apply_async(args=[participant_id, out["cursor"]], countdown=30)
     return out
+
+
+@shared_task(name="sales.club_monthly_summary", ignore_result=True)
+def club_monthly_summary():
+    """Uma vez por mês: manda a cada loja com clube o que ele devolveu."""
+    from .summary import scan_all
+    return scan_all()
+
+
+@shared_task(bind=True, name="sales.send_club_summary", max_retries=2,
+             default_retry_delay=300, acks_late=True, ignore_result=True)
+def send_club_summary(self, tenant_id: str, event_id=None):
+    """Resumo mensal do lojista. Sem valores, loja ou destinatário em log."""
+    from apps.tenants.models import Tenant
+    from .pilot import pilot_enabled, program_mode
+    from .results import club_results
+    from .summary import PERIOD_DAYS, owners, summary_copy
+    if not claim_delivery(event_id):
+        return "duplicate"
+    if not email_delivery_ready():
+        finish_delivery(event_id, EmailDispatch.State.SKIPPED, "disabled")
+        return "delivery_disabled"
+    try:
+        tenant = Tenant.objects.get(pk=tenant_id)
+    except Tenant.DoesNotExist:
+        finish_delivery(event_id, EmailDispatch.State.SKIPPED, "missing")
+        return "not_found"
+    try:
+        # Confere de novo no worker: a loja pode ter pausado o clube depois da fila.
+        if tenant.status != Tenant.Status.ACTIVE or not pilot_enabled(tenant.pk):
+            finish_delivery(event_id, EmailDispatch.State.SKIPPED, "not_allowed")
+            return "skipped"
+        to = owners(tenant)
+        data = club_results(tenant, days=PERIOD_DAYS)
+        if not to or not data["purchases"]:
+            finish_delivery(event_id, EmailDispatch.State.SKIPPED, "nothing_to_say")
+            return "skipped"
+        subject, title, text = summary_copy(
+            store=tenant.name, gift=program_mode(tenant.pk), data=data)
+        plain, html = transactional_message(
+            title=title, greeting="Olá!", description=text,
+            action_label="Ver os resultados no painel",
+            action_url=settings.FIDELIZA_PUBLIC_BASE_URL.rstrip("/") + "/app/ferramentas/resultados",
+            context="Resumo mensal do seu clube",
+            safety_note=("São os números do seu painel, do mesmo período. Não dá para dizer "
+                         "que o clube causou essas vendas: para isso seria preciso um grupo de "
+                         "controle, que o piloto não tem."),
+            footer_note=("Você recebe este resumo porque responde pela loja no Vidalys Fideliza. "
+                         "Nenhum dado de cliente vai neste e-mail."),
+        )
+        message = EmailMultiAlternatives(subject=subject, body=plain,
+                                         from_email=settings.DEFAULT_FROM_EMAIL, to=to)
+        message.attach_alternative(html, "text/html")
+        message.send(fail_silently=False)
+        finish_delivery(event_id, EmailDispatch.State.ACCEPTED)
+        logger.info("club_summary enviado tenant=%s destinatarios=%s", tenant.pk, len(to))
+        return "sent"
+    except Exception as exc:
+        return retry_or_fail(self, event_id, exc)
