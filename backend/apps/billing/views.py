@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 
 from apps.tenants.models import TenantMembership
 
+from . import mercadopago
 from .access import over_plan_limit, snapshot
 from .models import Plan, Subscription
 
@@ -54,8 +55,12 @@ class BillingPlansView(APIView):
             "trial_days": TRIAL_DAYS,
             "subscription": snapshot(member.tenant),
             "over_plan_limit": over_plan_limit(member.tenant),
-            # A tela precisa dizer a verdade sobre como se paga hoje.
-            "payment": {"automatic": False, "how": "pix_manual"},
+            # A tela precisa dizer a verdade sobre como se paga hoje. Cartão só
+            # aparece quando há credencial no ambiente E o plano foi publicado
+            # no Mercado Pago: oferecer botão que não cobra seria pior que não
+            # ter botão.
+            "payment": {"automatic": mercadopago.configured(),
+                        "how": "card" if mercadopago.configured() else "pix_manual"},
         })
 
 
