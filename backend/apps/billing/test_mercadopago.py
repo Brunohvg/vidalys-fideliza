@@ -224,3 +224,23 @@ class PublishPlansCommandTests(TestCase):
         get_user_model().objects.create_user(username="comum", password="x")
         with self.assertRaises(CommandError):
             self._run(by="comum", confirm=True)
+
+
+class HalfConfiguredTests(TestCase):
+    """Meia configuração é o estado perigoso: cartão ligado, aviso recusado."""
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token",
+                       FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="")
+    def test_a_token_without_a_webhook_secret_does_not_turn_the_card_on(self):
+        """Senão a loja paga, o aviso é recusado, e ela fica bloqueada tendo pago."""
+        self.assertFalse(mercadopago.configured())
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="",
+                       FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="segredo")
+    def test_a_secret_without_a_token_does_not_turn_the_card_on(self):
+        self.assertFalse(mercadopago.configured())
+
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token",
+                       FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="segredo")
+    def test_with_both_the_card_is_offered(self):
+        self.assertTrue(mercadopago.configured())

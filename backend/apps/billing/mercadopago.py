@@ -51,7 +51,21 @@ def _token():
 
 
 def configured():
-    return bool((getattr(settings, "FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "") or "").strip())
+    """Cartão só é oferecido com token E segredo do webhook no ambiente.
+
+    Exigir os dois parece exagero e não é. Com token e sem segredo, a tela
+    ofereceria cartão, a loja pagaria, o Mercado Pago avisaria — e a
+    verificação de assinatura recusaria o aviso, porque segredo em branco não
+    aceita nada (de propósito). A loja ficaria bloqueada tendo pago, sem erro
+    em lugar nenhum.
+
+    É um estado alcançável de verdade: basta colar uma variável e esquecer a
+    outra. Então meia configuração vale como nenhuma, e o lojista segue no Pix
+    conferido à mão, que funciona.
+    """
+    token = (getattr(settings, "FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "") or "").strip()
+    secret = (getattr(settings, "FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET", "") or "").strip()
+    return bool(token and secret)
 
 
 def _request(method, path, *, payload=None, params=None, timeout=None, opener=None):
