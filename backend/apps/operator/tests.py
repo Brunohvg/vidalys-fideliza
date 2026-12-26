@@ -108,14 +108,15 @@ class OperatorPanelTests(StoreFixture, TestCase):
         self.assertIn("reconsulta_presa", {a["code"] for a in row["attention"]})
 
     def test_late_subscription_is_the_most_urgent_line(self):
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.PAST_DUE)
         row = next(r for r in overview()["stores"] if r["slug"] == "loja-online")
         self.assertEqual(row["attention"][0]["code"], "assinatura")
 
     def test_store_over_plan_limit_is_warned_not_blocked(self):
-        plan = Plan.objects.create(code="mini", name="Mini", price_cents=7900, max_participants=0)
+        plan = Plan.objects.create(code="teste-teto", name="Teste teto",
+                                   price_cents=7900, max_participants=0)
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.ACTIVE)
         row = next(r for r in overview()["stores"] if r["slug"] == "loja-online")
@@ -127,7 +128,7 @@ class OperatorPanelTests(StoreFixture, TestCase):
         calm = Tenant.objects.create(name="Aaa Loja Calma", slug="loja-calma",
                                      status=Tenant.Status.ACTIVE)
         CounterPilot.objects.create(tenant=calm, active=True, updated_by=self.owner)
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.PAST_DUE)
         rows = overview()["stores"]
@@ -213,7 +214,7 @@ class OperatorActionTests(StoreFixture, TestCase):
         self.assertEqual(response.status_code, 400)
 
     def test_registering_a_paid_month_opens_granting_again(self):
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.PAST_DUE)
         until = (timezone.now() + timedelta(days=30)).date().isoformat()
@@ -224,7 +225,7 @@ class OperatorActionTests(StoreFixture, TestCase):
         self.assertTrue(response.data["subscription"]["grants_allowed"])
 
     def test_subscription_needs_the_word_typed(self):
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.PAST_DUE)
         response = self.client.post(self.subscription, {"state": "active"}, format="json")
@@ -233,7 +234,7 @@ class OperatorActionTests(StoreFixture, TestCase):
                          Subscription.State.PAST_DUE)
 
     def test_subscription_cannot_be_used_to_write_any_field(self):
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.ACTIVE)
         response = self.client.post(self.subscription,
@@ -242,8 +243,8 @@ class OperatorActionTests(StoreFixture, TestCase):
         self.assertEqual(Subscription.objects.get(tenant=self.tenant).grace_days, 5)
 
     def test_plans_list_feeds_the_screen(self):
-        Plan.objects.create(code="pro", name="Pro", price_cents=14900)
         response = self.client.get(reverse("operator-plans"))
         self.assertEqual(response.status_code, 200)
-        self.assertEqual([p["code"] for p in response.data["plans"]], ["pro"])
+        # Os três planos vêm semeados pela migração, do mais barato ao mais caro.
+        self.assertEqual([p["code"] for p in response.data["plans"]], ["start", "pro", "max"])
         self.assertIn("past_due", [s["value"] for s in response.data["states"]])

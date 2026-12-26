@@ -120,7 +120,7 @@ class StorefrontEarningTests(StoreFixture, TestCase):
         Mas o link do clube fica: quem já ganhou continua podendo consultar e
         usar o que tem. Ver a regra em billing/access.py.
         """
-        plan = Plan.objects.create(code="pro", name="Pro", price_cents=14900)
+        plan = Plan.objects.get(code="pro")          # semeado pela migração 0002
         Subscription.objects.create(tenant=self.tenant, plan=plan,
                                     state=Subscription.State.PAST_DUE)
         answer = self.earns(10_000)

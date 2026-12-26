@@ -66,6 +66,7 @@ def main():
         ("nuvemshop", "0013_install_claim"),
         ("core", "0008_summary_email_kind"),
         ("billing", "0001_initial"),
+        ("billing", "0002_seed_plans"),
         ("nuvemshop", "0012_order_event_backfill_topic"),
         ("loyalty", "0002_voucher_reward_origin"),
         ("loyalty", "0003_voucher_redemption_evidence"),

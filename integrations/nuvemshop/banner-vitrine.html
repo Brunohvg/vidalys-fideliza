@@ -1,0 +1,92 @@
+<!-- VIDALYS FIDELIZA — Banner do clube na vitrine da loja.
+     Cole este bloco no tema da Nuvemshop (Loja → Layout → Editar HTML, ou numa
+     seção de HTML livre). Não precisa de build, de NubeSDK nem de permissão no
+     Portal de Parceiros: é HTML e JavaScript puro.
+
+     O QUE ELE FAZ: pergunta à API pública do Fideliza quanto esta loja devolve,
+     e escreve uma linha convidando a cliente a entrar no clube. A regra vem do
+     servidor, então se você mudar de 2% para 3% no painel, o banner muda junto.
+     Você não precisa editar o tema de novo.
+
+     O QUE ELE NÃO FAZ: não mostra saldo de ninguém e não pede e-mail. Na vitrine
+     não há como provar quem é a pessoa, e um banner que trocasse e-mail por saldo
+     viraria um jeito de descobrir quem é do clube e quanto tem. Saldo só no
+     Meu Clube, atrás da verificação do e-mail dela.
+
+     SE A API CAIR, o banner simplesmente não aparece. A sua loja nunca quebra
+     por causa dele.
+
+     ANTES DE COLAR, troque os dois valores abaixo:
+       data-api   → o endereço da sua API
+       data-store → o id da sua loja na Nuvemshop  -->
+
+<div id="vf-clube"
+     data-api="https://fideliza-homolog.optarys.com.br"
+     data-store="2686287"
+     hidden></div>
+
+<style>
+#vf-clube[hidden]{display:none}
+#vf-clube{margin:12px auto;max-width:1200px;padding:12px 16px;border-radius:12px;
+ background:#F3EFFF;border:1px solid #D9CCFF;color:#2A1B5E;
+ font:500 15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px}
+#vf-clube strong{font-weight:800}
+#vf-clube a{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;
+ padding:0 18px;border-radius:999px;background:#6A3DF0;color:#fff;
+ text-decoration:none;font-weight:700;white-space:nowrap}
+#vf-clube a:hover{background:#5A2FE0}
+#vf-clube a:focus-visible{outline:3px solid #B9A6FF;outline-offset:2px}
+@media(max-width:560px){#vf-clube a{margin-left:0;width:100%;justify-content:center}}
+</style>
+
+<script>
+(function () {
+  var box = document.getElementById("vf-clube");
+  if (!box) return;
+  var api = (box.getAttribute("data-api") || "").replace(/\/+$/, "");
+  var store = box.getAttribute("data-store") || "";
+  if (!api || !store) return;
+
+  function money(cents) {
+    return (cents / 100).toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
+  }
+
+  function show(p) {
+    // Loja que não pode conceder crédito agora não promete nada. Dizer "existe um
+    // clube, mas você não ganha nada" é pior do que ficar calado.
+    if (!p || p.earning_open !== true) return;
+
+    var oferta = "Ganhe crédito de volta em cada compra";
+    if (p.mode === "giftback" && p.giftback) {
+      var pct = (p.giftback.percent_bps / 100).toLocaleString("pt-BR", {maximumFractionDigits: 2});
+      oferta = "Ganhe " + pct + "% de volta em cada compra, até " + money(p.giftback.cap_cents);
+    }
+
+    var texto = document.createElement("span");
+    texto.innerHTML = "";
+    var forte = document.createElement("strong");
+    forte.textContent = "Clube " + (p.store_name || "") + ".";
+    texto.appendChild(forte);
+    texto.appendChild(document.createTextNode(" " + oferta + ". É grátis para participar."));
+
+    var link = document.createElement("a");
+    link.href = api + p.club_url;
+    link.textContent = "Entrar no clube";
+    link.rel = "noopener";
+
+    box.appendChild(texto);
+    box.appendChild(link);
+    box.hidden = false;
+  }
+
+  try {
+    fetch(api + "/api/v1/public/storefront/" + encodeURIComponent(store) + "/", {
+      method: "GET", credentials: "omit"
+    })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(show)
+      .catch(function () { /* a loja não quebra por causa do clube */ });
+  } catch (e) { /* idem */ }
+})();
+</script>

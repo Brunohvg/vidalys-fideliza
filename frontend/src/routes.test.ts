@@ -27,6 +27,7 @@ describe("rotas públicas e privadas", () => {
     expect(entryRoute("/instalar")).toBe("install");       // retorno da loja de aplicativos
     expect(entryRoute("/instalar/")).toBe("install");
     expect(merchantScreenForPath("/instalar")).toBeNull(); // não é tela do painel
+    expect(merchantScreenForPath("/app/assinatura")).toBe("billing");
     expect(entryRoute("/operador")).toBe("operator");       // painel da equipe da plataforma
     expect(entryRoute("/operador/")).toBe("operator");
     expect(merchantScreenForPath("/operador")).toBeNull();  // não é tela do lojista

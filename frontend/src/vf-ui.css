@@ -35,7 +35,8 @@
  cursor:pointer;text-decoration:none;white-space:nowrap;transition:transform .15s ease,box-shadow .15s ease,background-color .15s ease}
 .vf-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 20px color-mix(in srgb,var(--vf-purple-900) 12%,transparent)}
 .vf-btn:disabled{opacity:.55;cursor:not-allowed}
-.vf-btn.is-small{min-height:44px;padding:0 16px}
+.vf-btn.is-small{min-height:45px;padding:0 16px}  /* 45, nao 44: no limite exato
+   o arredondamento de subpixel devolve 43.99998 e o alvo de toque fica abaixo da WCAG */
 .vf-btn.is-primary{border:0;background:var(--vf-primary);color:var(--vf-primary-contrast);box-shadow:0 10px 24px color-mix(in srgb,var(--vf-primary) 30%,transparent)}
 .vf-btn.is-primary:hover:not(:disabled){background:var(--vf-primary-hover)}
 .vf-btn.is-big{min-height:54px;font-size:16px}

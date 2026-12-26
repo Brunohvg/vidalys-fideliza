@@ -699,6 +699,11 @@ export const merchantApi = {
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+encodeURIComponent(saleId)+"/undo/",{}),
   counterWallet: (tenantId:string,participantId:string)=>getJson<CounterWallet>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/counter/participants/"+encodeURIComponent(participantId)+"/wallet/"),
+  billingPlans: (tenantId:string)=>getJson<BillingView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/plans/"),
+  chooseBillingPlan: (tenantId:string,planCode:string)=>
+    postJson<{subscription:SubscriptionView;payment:{automatic:boolean;how:string}}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/choose/",{plan_code:planCode}),
   clubResults: (tenantId:string,days:30|90)=>getJson<ClubResults>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/results/?days="+days),
   programMode: (tenantId:string)=>getJson<ProgramModeState>(
@@ -1044,4 +1049,13 @@ export const operatorApi = {
     postJson<{store_slug:string;subscription:SubscriptionView}>(
       "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/subscription/",
       {...changes, confirm:"CONFIRMO"}),
+};
+
+/** Assinatura vista pelo lojista. `payment.automatic` é falso enquanto a
+ *  cobrança for Pix conferido à mão: a tela não pode fingir que cobra sozinha. */
+export type BillingPlan={code:string;name:string;price_cents:number;max_participants:number|null};
+export type BillingView={
+  plans:BillingPlan[];trial_days:number;subscription:SubscriptionView;
+  over_plan_limit:{active:number;limit:number;over:number}|null;
+  payment:{automatic:boolean;how:string};
 };

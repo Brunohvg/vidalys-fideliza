@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight, Bell, ChevronDown,
   Gift, LayoutDashboard, LoaderCircle,
-  LogOut, Menu, Plus, Search, ShoppingBag, UsersRound, X, BarChart3, HeartHandshake, Settings2
+  LogOut, Menu, Plus, Search, ShoppingBag, UsersRound, X, BarChart3, CircleDollarSign, HeartHandshake, Settings2
 } from "lucide-react";
 import MerchantAccess from "./MerchantAccess";
 import ParticipantsBoard from "./ParticipantsBoard";
@@ -11,6 +11,7 @@ import SalesWorkspace, {type SaleClient} from "./SalesWorkspace";
 import StoreSettings, { type SettingsSection } from "./StoreSettings";
 import ActionCenter, { initialsOf as initials } from "./ActionCenter";
 import ResultsOverview from "./ResultsOverview";
+import BillingPlans from "./BillingPlans";
 import { ApiError, merchantApi, type SessionInfo, type Store } from "./api";
 import { merchantPaths, merchantScreenForPath, type MerchantScreen } from "./routes";
 
@@ -35,10 +36,11 @@ const navItems: NavItem[] = [
   { page: "clients", label: "Clientes", Icon: UsersRound },
   { page: "sales", label: "Vendas", Icon: ShoppingBag },
   { page: "results", label: "Resultados", Icon: BarChart3 },
+  { page: "billing", label: "Assinatura", Icon: CircleDollarSign },
   { page: "settings", label: "Configurações", Icon: Settings2 },
 ];
 /* Telas que já trazem o próprio título no padrão do protótipo. */
-const ownHeader = new Set<Screen>(["overview", "sales", "settings", "program", "clients", "results"]);
+const ownHeader = new Set<Screen>(["overview", "sales", "settings", "program", "clients", "results", "billing"]);
 
 function Symbol({ small = false }: { small?: boolean }) {
   return <img src="/brand-mark.svg" width={small ? 28 : 42} height={small ? 28 : 42} alt="" aria-hidden="true" />;
@@ -334,6 +336,8 @@ export default function Portal() {
             {page==="sales" && <SalesWorkspace tenantId={tenant.id} role={tenant.role} initialClient={saleClient} key={tenant.id+":"+(saleClient?.id||"")}/>}
             {page==="settings" && <StoreSettings tenantId={tenant.id} role={tenant.role} userName={session.user.display_name} userEmail={session.user.username} initialSection={settingsSection}
               onGoToProgram={()=>navigate("program")} key={tenant.id}/>}
+            {page==="billing" && <BillingPlans tenantId={tenant.id}
+              canEdit={tenant.role==="owner"||tenant.role==="admin"} key={tenant.id}/>}
             {page==="results" && <ResultsOverview tenantId={tenant.id}
               onClients={()=>navigate("clients")} onSales={()=>navigate("sales")}
               onProgram={()=>navigate("program")} key={tenant.id}/>}
