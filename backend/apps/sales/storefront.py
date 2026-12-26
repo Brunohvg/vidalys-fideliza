@@ -22,6 +22,7 @@ valor e o crédito chegaria outro, e a cliente teria razão em reclamar.
 from apps.tenants.models import Tenant
 
 from .pilot import can_grant, mode_payload, points_for
+from .storefront_models import DEFAULTS, StorefrontPromo
 from .policy import can_operate
 
 # Carrinho acima disto é erro de quem chamou, não compra.
@@ -56,6 +57,7 @@ def program(store_id):
         "earning_open": earning,
         "mode": mode["mode"],
     }
+    payload["promo"] = promo_payload(tenant)
     if mode["mode"] == "giftback":
         payload["giftback"] = {
             # Ganhar não tem pedido mínimo. O mínimo é para GASTAR: ele vira o
@@ -103,4 +105,31 @@ def earning_for(store_id, amount_cents):
         # Em pontos o número NÃO é dinheiro: a vitrine não pode escrever R$.
         "unit": unit,
         "earning_open": True,
+    }
+
+
+def promo_payload(tenant):
+    """O convite que o lojista configurou, ou o padrão desligado.
+
+    Desligado devolve `enabled: False` em vez de sumir: a vitrine precisa saber
+    a diferença entre "o lojista não quer" e "não consegui perguntar".
+
+    Texto vazio não é erro — o renderizador usa a frase padrão dele, montada a
+    partir da regra real da loja. Assim o lojista liga sem escrever nada e o
+    convite já diz a porcentagem certa.
+    """
+    promo = StorefrontPromo.objects.filter(tenant=tenant).first()
+    if promo is None:
+        return dict(DEFAULTS)
+    return {
+        "enabled": promo.enabled,
+        "layout": promo.layout,
+        "trigger": promo.trigger,
+        "delay_seconds": promo.delay_seconds,
+        "headline": promo.headline,
+        "body": promo.body,
+        "cta": promo.cta,
+        "accent": promo.accent,
+        "frequency_days": promo.frequency_days,
+        "show_cart_value": promo.show_cart_value,
     }

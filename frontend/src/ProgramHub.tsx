@@ -3,6 +3,7 @@ import ClubFunnelBanner from "./ClubFunnelBanner";
 import CounterPilotCard from "./CounterPilotCard";
 import ProgramModePanel from "./ProgramModePanel";
 import SiteInviteCard from "./SiteInviteCard";
+import StorefrontInvite from "./StorefrontInvite";
 import {AlertTriangle,Check,Copy,ExternalLink,FlaskConical,Link2,Pencil,Plus,ShoppingBag,Smartphone,Trash2,X} from "lucide-react";
 import EnrollmentManagement from "./EnrollmentManagement";
 import LoyaltyTrialPanel from "./LoyaltyTrialPanel";
@@ -16,9 +17,9 @@ import "./program-hub.css";
    2. Como usar: faixas de troca com o preço do ponto fixo (1 ponto = R$ 0,01).
    3. Quem participa: link, página do cliente, regulamento e adesões.
    4. Testar: simulação sem publicar. Nada aqui credita pontos ou cria cupom. */
-export type ProgramArea="rewards"|"earning"|"participants"|"testing";
-type Tab="ganhar"|"usar"|"participar"|"testar";
-const tabFor:Record<ProgramArea,Tab>={earning:"ganhar",rewards:"usar",participants:"participar",testing:"testar"};
+export type ProgramArea="rewards"|"earning"|"participants"|"testing"|"storefront";
+type Tab="ganhar"|"usar"|"participar"|"vitrine"|"testar";
+const tabFor:Record<ProgramArea,Tab>={earning:"ganhar",rewards:"usar",participants:"participar",storefront:"vitrine",testing:"testar"};
 
 const PCTS=[1,2,3,5];
 const HOLDS:[number,string][]=[[0,"Na hora"],[7,"7 dias"],[15,"15 dias"],[30,"30 dias"]];
@@ -172,7 +173,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   </div>
   {canEdit&&<ClubFunnelBanner tenantId={tenantId}/>}
   <div className="vf-tabs" role="tablist" aria-label="Áreas do clube">
-   {([["ganhar","1. Como ganhar"],["usar","2. Como usar"],["participar","3. Quem participa"],["testar","Testar"]] as [Tab,string][]).map(([key,label])=>
+   {([["ganhar","1. Como ganhar"],["usar","2. Como usar"],["participar","3. Quem participa"],["vitrine","Vitrine"],["testar","Testar"]] as [Tab,string][]).map(([key,label])=>
     <button key={key} type="button" role="tab" aria-selected={tab===key} className={"vf-tab"+(tab===key?" is-on":"")}
      onClick={()=>{setTab(key);setError("");setMessage("");setConfirm(null);}}>{label}</button>)}
   </div>
@@ -180,6 +181,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   {message&&<div className="vf-toast" role="status"><Check size={18}/>{message}</div>}
   {!canEdit&&tab!=="participar"&&<div className="vf-toast is-info">Esta conta pode consultar o clube. Um administrador altera regras e recompensas.</div>}
 
+  {tab==="vitrine"&&<StorefrontInvite tenantId={tenantId} canEdit={canEdit}/>}
   {tab==="ganhar"&&canEdit&&<ActivationSteps mode={mode} modeSaved={modeSaved} ruleSaved={Boolean(rule)}
     rewardsPublished={rewards.filter(r=>r.published).length} pilot={pilot}/>}
   {tab==="ganhar"&&<ProgramModePanel tenantId={tenantId} canEdit={canEdit} onMode={(m,saved)=>{setMode(m);setModeSaved(saved);}}/>}

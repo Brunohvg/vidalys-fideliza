@@ -62,6 +62,7 @@ def main():
         ("participants", "0008_participant_phone"),
         ("tenants", "0005_tenant_slug_alias"),
         ("sales", "0016_sale_removal"),
+        ("sales", "0017_storefront_promo"),
         ("participants", "0011_participant_removal"),
         ("nuvemshop", "0013_install_claim"),
         ("core", "0008_summary_email_kind"),
