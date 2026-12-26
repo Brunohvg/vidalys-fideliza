@@ -14,6 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.participants.signup_gate import public_signup_open, signup_blockers
 from .branding_models import TenantBranding, TenantBrandingAudit
 from .models import Tenant, TenantMembership
 
@@ -99,7 +100,8 @@ class TenantSettingsView(APIView):
             "branding": _display(member.tenant, brand),
             "public_link": None,
             "features": {
-                "public_signup_enabled": settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED,
+                "public_signup_enabled": public_signup_open(member.tenant),
+                "signup_blockers": signup_blockers(member.tenant),
                 "email_delivery_enabled": settings.FIDELIZA_EMAIL_DELIVERY_ENABLED,
                 "customer_preview_enabled": settings.FIDELIZA_NUVEMSHOP_CUSTOMERS_PREVIEW_ENABLED,
                 "cashback_activation_enabled": False,

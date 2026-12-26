@@ -25,6 +25,7 @@ from rest_framework.views import APIView
 from apps.tenants.models import Tenant, TenantMembership
 from .enrollment_models import EnrollmentInvite, EnrollmentSubmission, ProgramTerms
 from .email_proof import enqueue_confirmation, email_links_enabled
+from .signup_gate import public_signup_open, signup_blockers
 from .enrollment_models import EnrollmentEmailChallenge
 
 
@@ -74,9 +75,11 @@ class ProgramTermsView(APIView):
     def get(self, request, tenant_id):
         member_for(request, tenant_id)
         terms = ProgramTerms.objects.filter(tenant_id=tenant_id, active=True).first()
+        tenant = Tenant.objects.filter(pk=tenant_id).first()
         return secure(Response({
             "mode": "approval_required",
-            "public_signup_enabled": settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED,
+            "public_signup_enabled": public_signup_open(tenant, terms=terms),
+            "signup_blockers": signup_blockers(tenant, terms=terms),
             "terms": terms_payload(terms) if terms else None,
         }))
 
@@ -110,9 +113,11 @@ class ProgramTermsView(APIView):
             privacy_notice=privacy_notice.strip(),
             approved_by=request.user, approved_at=timezone.now(),
         )
+        tenant = Tenant.objects.filter(pk=tenant_id).first()
         return secure(Response({
             "mode": "approval_required", "terms": terms_payload(terms),
-            "public_signup_enabled": settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED,
+            "public_signup_enabled": public_signup_open(tenant, terms=terms),
+            "signup_blockers": signup_blockers(tenant, terms=terms),
             "message": "Termos registrados; nenhuma campanha ou adesão foi ativada.",
         }, status=201))
 
@@ -126,8 +131,9 @@ class InvitationView(APIView):
         member = member_for(request, tenant_id)
         if not can_edit(member):
             return secure(Response({"detail": "Apenas administrador pode gerar convites."}, status=403))
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública ainda bloqueada na homologação."}, status=409))
+        blockers = signup_blockers(Tenant.objects.filter(pk=tenant_id).first())
+        if blockers:
+            return secure(Response({"detail": blockers[0], "blockers": blockers}, status=409))
         if not valid_object(request, ()):
             return secure(Response({"detail": "Este convite não recebe dados de clientes."}, status=400))
         Tenant.objects.select_for_update().get(pk=tenant_id)
@@ -261,8 +267,6 @@ class PublicInvitationView(APIView):
     http_method_names = ["post", "options"]
 
     def post(self, request):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         if _limit_public(request):
             return secure(Response({"detail": "Muitas tentativas. Tente depois."}, status=429))
         if not valid_object(request, ("token",)):
@@ -275,7 +279,8 @@ class PublicInvitationView(APIView):
         ).first()
         if (not invitation or invitation.consumed_at is not None
                 or invitation.expires_at <= timezone.now()
-                or not invitation.terms.active):
+                or not invitation.terms.active
+                or not public_signup_open(invitation.tenant, terms=invitation.terms)):
             return secure(Response({"detail": "Convite inválido ou expirado."}, status=410))
         return secure(Response({
             "mode": "explicit_consent_only",
@@ -294,8 +299,6 @@ class PublicAcceptView(APIView):
 
     @transaction.atomic
     def post(self, request):
-        if not settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED:
-            return secure(Response({"detail": "Adesão pública indisponível."}, status=404))
         if _limit_public(request):
             return secure(Response({"detail": "Muitas tentativas. Tente depois."}, status=429))
         if not valid_object(
@@ -315,12 +318,13 @@ class PublicAcceptView(APIView):
             validate_email(email)
         except ValidationError:
             return secure(Response({"detail": "Informe um e-mail válido."}, status=400))
-        invitation = EnrollmentInvite.objects.select_for_update().select_related("terms").filter(
+        invitation = EnrollmentInvite.objects.select_for_update().select_related("tenant", "terms").filter(
             token_digest=digest(token),
         ).first()
         if (invitation is None or invitation.consumed_at is not None
                 or invitation.expires_at <= timezone.now()
-                or not invitation.terms.active):
+                or not invitation.terms.active
+                or not public_signup_open(invitation.tenant, terms=invitation.terms)):
             return secure(Response({"detail": "Convite inválido ou já utilizado."}, status=410))
         now = timezone.now()
         terms_digest = hashlib.sha256(

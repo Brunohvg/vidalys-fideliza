@@ -35,6 +35,7 @@ from apps.tenants.branding_models import TenantBranding
 from apps.tenants.models import Tenant
 from apps.tenants.settings_views import _display
 from .email_proof import digest, email_links_enabled, make_code, make_token
+from .signup_gate import public_signup_open
 from .enrollment_models import (
     EnrollmentSubmission, MemberAccessChallenge, ProgramTerms,
 )
@@ -355,10 +356,7 @@ class MemberClubPublicView(APIView):
             "store_slug": tenant.slug,
             "branding": _display(tenant, brand),
             "terms": terms_payload(terms) if terms else None,
-            "signup_available": bool(
-                settings.FIDELIZA_PUBLIC_SIGNUP_ENABLED and terms
-                and len(terms.privacy_notice.strip()) >= 120
-            ),
+            "signup_available": public_signup_open(tenant, terms=terms),
             "points_enabled": live or _counter_pilot(tenant),
             "channels": _channels(tenant),
             "rewards_enabled": live,

@@ -71,6 +71,7 @@ async function setup(page:Page,role:"owner"|"analyst"="owner"){
           },
           features:{
             public_signup_enabled:false,
+            signup_blockers:["Publique o regulamento do clube em Configurações."],
             email_delivery_enabled:false,
             customer_preview_enabled:false,
             cashback_activation_enabled:false,
@@ -280,4 +281,14 @@ test("Canais de venda leva a ativação para Meu clube",async ({page})=>{
   await expect(page.getByText("Pontos e giftback no balcão")).toBeVisible();
   await page.getByRole("button",{name:"Abrir em Meu clube"}).click();
   await expect(page.getByRole("heading",{level:1,name:"Como seu clube funciona"})).toBeVisible();
+});
+
+test("Cadastro público fechado diz o que falta, não culpa o provedor",async ({page})=>{
+  await setup(page,"owner");
+  await page.goto("/app/configuracoes");
+  await section(page,/Página do clube/);
+  const row=page.getByText("Cadastro aberto ao público").locator("..");
+  await expect(row).toContainText("Publique o regulamento do clube");
+  await expect(row).toContainText("Fechado");
+  await expect(page.getByText("Liberação feita pela equipe Vidalys")).toHaveCount(0);
 });

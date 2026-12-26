@@ -30,6 +30,8 @@ export type TenantPreferences = {
   branding: TenantBranding; public_link: null;
   features: {
     public_signup_enabled: boolean;
+    /** Por que a adesão desta loja ainda não abriu. Vazio = aberta. */
+    signup_blockers?: string[];
     email_delivery_enabled: boolean;
     customer_preview_enabled: boolean;
     cashback_activation_enabled: false;
@@ -453,6 +455,7 @@ export type ProgramTerms = {
 export type ProgramTermsStatus = {
   mode: "approval_required";
   public_signup_enabled: boolean;
+  signup_blockers?: string[];
   terms: ProgramTerms | null;
 };
 export type CustomerLinkApproved = {

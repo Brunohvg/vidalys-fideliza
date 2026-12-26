@@ -218,7 +218,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # Registro público desativado até a homologação do fluxo de dados pessoais.
-FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", False)
+# Freio de emergência do provedor, não interruptor de produto: ligado por padrão.
+# Quem decide se a adesão abre é cada loja (apps/participants/signup_gate.py).
+FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", True)
 
 # Programa independente: ativar somente após homologar adesão manual e duplicidades.
 FIDELIZA_STANDALONE_MEMBERSHIP_ENABLED = env_bool(
@@ -263,7 +265,8 @@ FIDELIZA_AUTO_CUSTOMER_LINK_ENABLED = env_bool(
 
 # Contrato SMTP compatível com Mérito/QueroLink, isolado por aplicação no Coolify.
 # Desabilitado até que remetente Vidalys e credenciais sejam validados.
-FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", False)
+# Sem e-mail a cliente não recebe o código e não entra no clube: ligado por padrão.
+FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", True)
 FIDELIZA_PUBLIC_BASE_URL = os.getenv("FIDELIZA_PUBLIC_BASE_URL", "").strip()
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")

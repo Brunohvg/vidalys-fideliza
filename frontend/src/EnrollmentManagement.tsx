@@ -23,6 +23,7 @@ export default function EnrollmentManagement({
   const [body,setBody]=useState("");
   const [privacy,setPrivacy]=useState("");
   const [signupEnabled,setSignupEnabled]=useState(false);
+  const [signupBlockers,setSignupBlockers]=useState<string[]>([]);
   const [customerAccess,setCustomerAccess]=useState(false);
   const [approvalAvailable,setApprovalAvailable]=useState(false);
   const [automaticLinking,setAutomaticLinking]=useState(false);
@@ -59,7 +60,7 @@ export default function EnrollmentManagement({
       merchantApi.pendingEnrollments(tenantId)
     ]).then(([t,p])=>{
       if(!active)return;
-      setTerms(t.terms);setPending(p);setSignupEnabled(t.public_signup_enabled);
+      setTerms(t.terms);setPending(p);setSignupEnabled(t.public_signup_enabled);setSignupBlockers(t.signup_blockers||[]);
       setFormOpen(!t.terms);
       setActiveSection(t.terms ? "share" : "rules");
     }).catch(cause=>{
@@ -204,7 +205,7 @@ export default function EnrollmentManagement({
         <span className="enroll-step-number">02</span>
         <div><strong>Página pública da loja</strong>
           <p>{publicReady?"Link permanente para solicitar adesão com seus termos e aviso de privacidade."
-            :!signupEnabled?"Adesão pública bloqueada até aprovação técnica e jurídica."
+            :!signupEnabled?(signupBlockers[0]||"Publique o regulamento do clube para abrir a adesão.")
             :"Disponível quando a loja estiver ativa e tiver termos e privacidade aprovados."}</p>
         </div>
       </div>
