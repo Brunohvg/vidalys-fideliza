@@ -83,16 +83,24 @@ def earning_for(store_id, amount_cents):
     if not isinstance(amount_cents, int) or not 0 <= amount_cents <= MAX_AMOUNT_CENTS:
         return None
     mode = mode_payload(tenant.pk)
+    unit = "cents" if mode["mode"] == "giftback" else "points"
     if not (can_grant(tenant) and can_operate(tenant, "site_earn")):
-        return {"amount_cents": amount_cents, "earns": 0, "capped": False,
-                "unit": "cents" if mode["mode"] == "giftback" else "points",
-                "earning_open": False}
-    earns, capped = points_for(tenant.pk, amount_cents)
+        return {"amount_cents": amount_cents, "earns": 0, "at_store_cap": False,
+                "unit": unit, "earning_open": False}
+    earns, _pilot_ceiling = points_for(tenant.pk, amount_cents)
     return {
         "amount_cents": amount_cents,
         "earns": earns,
-        "capped": capped,
+        # O SEGUNDO valor de `points_for` NÃO serve aqui: ele diz que o teto
+        # interno do piloto cortou o valor, que é mecanismo de contenção nosso,
+        # não o teto que a loja anuncia. Um teste pegou isso: numa compra de
+        # R$ 10.000 o crédito sai no teto de R$ 20 da loja e aquele sinal vem
+        # falso, porque quem cortou foi o teto do giftback, não o do piloto.
+        # O que interessa para quem está comprando é só isto: o valor chegou no
+        # máximo que esta loja dá por compra. Sem fórmula repetida: se o crédito
+        # é igual ao teto anunciado, está no teto.
+        "at_store_cap": bool(mode["mode"] == "giftback" and earns == mode["cap_cents"]),
         # Em pontos o número NÃO é dinheiro: a vitrine não pode escrever R$.
-        "unit": "cents" if mode["mode"] == "giftback" else "points",
+        "unit": unit,
         "earning_open": True,
     }

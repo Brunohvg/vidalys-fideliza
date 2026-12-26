@@ -46,7 +46,9 @@ type Program = {
 type Earning = {
   amount_cents: number;
   earns: number;
-  capped: boolean;
+  /** O crédito chegou no máximo que esta loja dá por compra.
+   *  NÃO é o teto interno do piloto: esse não aparece para quem compra. */
+  at_store_cap: boolean;
   unit: "cents" | "points";
   earning_open: boolean;
 };
@@ -156,7 +158,7 @@ export function App(nube: NubeSDK): void {
     const value = earning.unit === "cents"
       ? `aproximadamente ${brl(earning.earns)} de volta em crédito`
       : `aproximadamente ${earning.earns} ponto(s)`;
-    const capped = earning.capped ? " (no teto por compra desta loja)" : "";
+    const capped = earning.at_store_cap ? " — é o máximo desta loja por compra" : "";
     nube.render("after_cart_summary", [
       line(`Esta compra te dá ${value}${capped}.`, "vf-cart"),
     ]);

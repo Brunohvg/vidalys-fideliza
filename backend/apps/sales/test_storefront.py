@@ -75,15 +75,32 @@ class StorefrontEarningTests(StoreFixture, TestCase):
     def test_the_promise_matches_the_function_that_actually_credits(self):
         from apps.sales.pilot import points_for
         for cents in (1000, 9900, 50_000, 123_456):
-            expected, capped = points_for(self.tenant.pk, cents)
-            answer = self.earns(cents)
-            self.assertEqual(answer["earns"], expected, cents)
-            self.assertEqual(answer["capped"], capped, cents)
+            expected, _ = points_for(self.tenant.pk, cents)
+            self.assertEqual(self.earns(cents)["earns"], expected, cents)
 
-    def test_the_cap_is_told_instead_of_hidden(self):
+    def test_the_store_cap_is_told_instead_of_hidden(self):
         answer = self.earns(1_000_000)          # 10% daria R$ 1.000; o teto é R$ 20
         self.assertEqual(answer["earns"], 2000)
-        self.assertTrue(answer["capped"])
+        self.assertTrue(answer["at_store_cap"])
+
+    def test_below_the_cap_nothing_claims_a_cap(self):
+        answer = self.earns(10_000)             # 10% de R$ 100 = R$ 10, abaixo do teto
+        self.assertEqual(answer["earns"], 1000)
+        self.assertFalse(answer["at_store_cap"])
+
+    def test_the_pilot_ceiling_is_never_shown_as_the_store_cap(self):
+        """O teto interno do piloto é contenção nossa, não promessa da loja.
+
+        `points_for` devolve um sinal de "o teto do piloto cortou". Esse sinal
+        não pode virar "você chegou no máximo desta loja" na tela de quem está
+        comprando: são coisas diferentes, e numa compra grande ele vem falso
+        justamente quando o teto da loja é que cortou.
+        """
+        CounterPilot.objects.filter(tenant=self.tenant).update(per_sale_cap_points=300)
+        answer = self.earns(10_000)             # 10% daria R$ 10; o piloto corta em R$ 3
+        self.assertEqual(answer["earns"], 300)
+        self.assertFalse(answer["at_store_cap"])
+        self.assertNotIn("capped", answer)
 
     def test_empty_cart_earns_nothing_without_an_error(self):
         answer = self.earns(0)
