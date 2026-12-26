@@ -350,6 +350,14 @@ export default function StoreSettings({tenantId,role,userName,userEmail,initialS
       <button type="button" className="vf-btn" onClick={()=>void copyLink()}><Copy size={16}/>{copied?"Link copiado":"Copiar link"}</button>
       <a className="vf-btn" href={"/clube/"+encodeURIComponent(settings.tenant_slug)} target="_blank" rel="noopener noreferrer"><ExternalLink size={16}/> Abrir página do cliente</a>
      </div>
+     {settings.features.subscription?.state&&<div className="vf-row">
+      <span className={"vf-chip "+(settings.features.subscription.grants_allowed?"is-ok":"is-gold")}>
+       {settings.features.subscription.state_label}</span>
+      <span className="vf-row-main"><strong>Assinatura{settings.features.subscription.plan?" · "+settings.features.subscription.plan.name:""}</strong>
+       <span>{settings.features.subscription.blockers[0]
+         ||(settings.features.subscription.state==="trialing"
+           ?"Período de teste. Nada muda para as suas clientes quando ele acabar."
+           :"Em dia. O clube concede crédito normalmente.")}</span></span></div>}
      <div className="vf-row"><span className={"vf-chip "+(settings.features.public_signup_enabled?"is-ok":"is-gold")}>{settings.features.public_signup_enabled?"Aberto":"Fechado"}</span>
       <span className="vf-row-main"><strong>Cadastro aberto ao público</strong><span>{settings.features.public_signup_enabled
         ?"Sua página do clube aceita gente nova. Pode divulgar o link."

@@ -35,6 +35,7 @@ INSTALLED_APPS = [
     "apps.wallets.apps.WalletsConfig",
     "apps.sales.apps.SalesConfig",
     "apps.points.apps.PointsConfig",
+    "apps.billing.apps.BillingConfig",
     "apps.channels.apps.ChannelsConfig",
     "apps.loyalty.apps.LoyaltyConfig",
 ]

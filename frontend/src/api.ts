@@ -32,6 +32,7 @@ export type TenantPreferences = {
     public_signup_enabled: boolean;
     /** Por que a adesão desta loja ainda não abriu. Vazio = aberta. */
     signup_blockers?: string[];
+    subscription?: SubscriptionView;
     email_delivery_enabled: boolean;
     customer_preview_enabled: boolean;
     cashback_activation_enabled: false;
@@ -893,6 +894,15 @@ export type MemberClubReward = {
   points_missing:number|null;redemption_enabled:boolean;
   /** Loja com o clube: decisão única do servidor (a mesma que o cupom do site e o vale do caixa exigem). */
   availability?:RewardAvailability;
+};
+/** Assinatura da loja. Atraso para só o crédito novo: resgate e extrato seguem. */
+export type SubscriptionView = {
+  plan:{code:string;name:string;price_cents:number;max_participants:number|null}|null;
+  provider?:"nuvemshop"|"mercadopago"|"manual";
+  state?:"trialing"|"active"|"past_due"|"canceled"|null;
+  state_label?:string;
+  trial_ends_at?:string|null;period_end?:string|null;
+  grants_allowed:boolean;blockers:string[];
 };
 export type RewardAvailability = {
   state:"ready"|"waiting"|"missing"|"paused"|"sold_out"|"unavailable";missing:number;site:boolean;counter:boolean;
