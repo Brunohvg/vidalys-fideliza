@@ -4,6 +4,7 @@ import {Check,CircleHelp,Copy,Download,ExternalLink,FileText,LockKeyhole,Mail,Me
 import {ApiError,merchantApi,type NuvemshopConnectionStatus,type ProgramTermsStatus,
  type Store,type TenantBranding,type TenantPreferences,type PrivacyRequestsSummary} from "./api";
 import {readableForeground} from "./brand-contrast";
+import TeamBoard from "./TeamBoard";
 import {initialsOf} from "./ActionCenter";
 import "./vf-ui.css";
 import "./store-settings.css";
@@ -33,7 +34,6 @@ const SECTIONS:{key:SettingsSection;label:string;hint:string}[]=[
  {key:"privacidade",label:"Regulamento e privacidade",hint:"Regras e LGPD"},
 ];
 const SWATCHES=[["Roxo Vidalys","#6A3DF0"],["Azul","#1F4FA8"],["Verde","#167A56"],["Vinho","#AD334B"],["Grafite","#24113F"]];
-const roleLabel:Record<Store["role"],string>={owner:"Proprietário",admin:"Gerente",analyst:"Consulta"};
 
 function since(iso:string|null|undefined){
  if(!iso)return null;const d=new Date(iso);
@@ -64,7 +64,7 @@ function friendlyError(error:unknown,fallback:string){
  return fallback;
 }
 
-export default function StoreSettings({tenantId,role,userName,userEmail,initialSection,onGoToProgram}:Props){
+export default function StoreSettings({tenantId,role,userEmail,initialSection,onGoToProgram}:Props){
  const editable=role==="owner"||role==="admin";
  const [section,setSection]=useState<SettingsSection>(initialSection??"aparencia");
  const [settings,setSettings]=useState<TenantPreferences|null>(null);
@@ -366,17 +366,9 @@ export default function StoreSettings({tenantId,role,userName,userEmail,initialS
      <div className="ss-actions"><button type="button" className="vf-btn" onClick={onGoToProgram}>Gerenciar regulamento e convites</button></div>
     </section>}
 
-    {section==="equipe"&&<section className="vf-card ss-section" aria-labelledby="ss-team-title">
-     <div className="vf-card-head"><div><h2 id="ss-team-title" className="vf-h2">Equipe e acessos</h2>
-      <span className="vf-muted vf-small">Quem pode vender, conferir e mudar o clube.</span></div>
-      <span className="vf-chip is-soft">Convites em breve</span></div>
-     <div className="vf-row"><span className="vf-avatar tone-1" aria-hidden="true">{initialsOf(userName)}</span>
-      <div className="vf-row-main"><strong>{userName||"Você"}</strong><span>{userEmail||"Conta conectada agora"}</span></div>
-      <span className="vf-chip is-gold">{roleLabel[role]}</span></div>
-     <div className="vf-note ss-roles"><span><strong>Proprietário:</strong> tudo, incluindo integrações e equipe.</span>
-      <span><strong>Gerente:</strong> regras, recompensas, campanhas e conferência de vendas.</span>
-      <span><strong>Consulta:</strong> acompanha clientes, vendas e resultados, sem alterar.</span></div>
-    </section>}
+    {section==="equipe"&&<div className="vf-card ss-section">
+     <TeamBoard tenantId={tenantId} userEmail={userEmail??""}/>
+    </div>}
 
     {section==="privacidade"&&editable&&<section className="vf-card ss-section" aria-labelledby="ss-privacy-title">
      <div className="vf-card-head"><div><h2 id="ss-privacy-title" className="vf-h2">Regulamento e privacidade</h2>
