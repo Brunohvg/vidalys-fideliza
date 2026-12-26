@@ -23,12 +23,11 @@ async function session(page: Page, role: "owner" | "analyst" = "owner") {
   }));
 }
 
-/* A conexão da loja mora em Configurações → Canais de venda. A tela de
-   conciliação do catálogo saiu do painel junto com as outras ferramentas. */
+/* A tela de conciliação do catálogo saiu do painel. A situação da conexão
+   aparece no Início, que é por onde o lojista entra. */
 async function go(page: Page, _width: number) {
-  await page.goto("/app/configuracoes");
-  await page.getByRole("button", { name: /^Canais de venda/ }).click();
-  await expect(page.getByRole("heading", { name: "Canais de venda" })).toBeVisible();
+  await page.goto("/app/visao-geral");
+  await expect(page.getByRole("heading", { name: "Seu clube hoje" })).toBeVisible();
 }
 
 test("visão geral encaminha Nuvemshop sem conexão para Configurações", async ({page})=>{

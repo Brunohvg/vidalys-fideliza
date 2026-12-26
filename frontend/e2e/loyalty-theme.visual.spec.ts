@@ -62,7 +62,7 @@ for (const width of [390,768,1440]){
       if(width<=1020)await page.getByRole("button",{name:"Abrir menu"}).click();
       await expect(page.locator(".portal-nav").getByRole("button",{name:/^Campanhas/})).toHaveCount(0);
       await page.locator(".portal-nav").getByRole("button",{name:/^Meu clube/}).click();
-      await expect(page.getByRole("heading",{name:"Seu programa de fidelidade.",exact:false})).toBeVisible();
+      await expect(page.getByRole("heading",{name:"Como seu clube funciona",exact:false})).toBeVisible();
       const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       expect(overflow).toBeLessThanOrEqual(1);
       await page.evaluate(()=>scrollTo(0,0));
