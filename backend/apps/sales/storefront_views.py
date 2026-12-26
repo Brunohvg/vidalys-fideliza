@@ -22,7 +22,7 @@ import hashlib
 
 from django.conf import settings
 from django.core.cache import cache
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -106,7 +106,8 @@ class StorefrontPromoView(APIView):
     um erro de segurança.
     """
     permission_classes = [IsAuthenticated]
-    authentication_classes = None            # usa o padrão do projeto, com sessão
+    # Sem `authentication_classes` aqui: vale o padrão do projeto, com sessão.
+    # As rotas públicas acima zeram essa lista de propósito; esta precisa dela.
     http_method_names = ["get", "put", "options"]
 
     def _member(self, request, tenant_id):
