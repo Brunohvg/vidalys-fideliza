@@ -638,5 +638,10 @@ class ClubResultsView(APIView):
         days = request.query_params.get("days", "30")
         if days not in ("30", "90"):
             return safe_reply({"detail": "Período inválido."}, 400)
+        from .funnel import site_funnel
         from .results import club_results
-        return safe_reply(club_results(member.tenant, days=int(days)))
+        data = club_results(member.tenant, days=int(days))
+        # O funil vem junto porque a tela precisa dos dois lado a lado: o que o
+        # clube produziu, e quantos pedidos passaram batido sem produzir nada.
+        data["funnel"] = site_funnel(member.tenant, days=int(days))
+        return safe_reply(data)
