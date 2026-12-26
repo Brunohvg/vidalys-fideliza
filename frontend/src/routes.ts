@@ -3,7 +3,7 @@
  * Cross-shell navigation uses a full load to prevent leaking merchant state.
  */
 export type MerchantScreen =
-  | "overview" | "clients" | "program" | "sales" | "settings" | "results";
+  | "overview" | "clients" | "program" | "sales" | "settings" | "results" | "billing";
 
 export type ClubSection = "home" | "rewards" | "history" | "rules" | "profile";
 
@@ -14,6 +14,7 @@ export const merchantPaths: Record<MerchantScreen, string> = {
   sales: "/app/vendas",
   settings: "/app/configuracoes",
   results: "/app/ferramentas/resultados",
+  billing: "/app/assinatura",
 };
 
 const pathToScreen = new Map<string, MerchantScreen>(
