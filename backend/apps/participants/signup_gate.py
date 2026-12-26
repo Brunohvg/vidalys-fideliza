@@ -5,15 +5,16 @@ loja nova instalava o app e a página de adesão não abria para ninguém, sem n
 que o lojista pudesse fazer. Agora ele é só freio de emergência do provedor
 (ligado por padrão) e quem manda é o estado de cada loja.
 
-A regra de conteúdo é a mesma que o código já exigia (regulamento publicado com
-aviso de privacidade de verdade); o que muda é que ela passa a ser por loja.
-Ter o clube ativado NÃO entra aqui de propósito: a loja pode reunir gente antes
-de ligar a pontuação, e `CounterPilot` nasce de uma visita à tela de ativação,
-não de uma decisão do lojista.
+A regra é a mesma que o código já exigia (regulamento publicado com aviso de
+privacidade de verdade); o que muda é que ela passa a ser por loja.
+
+De propósito, nada mais entra aqui. O clube ativado não entra: a loja pode
+reunir gente antes de ligar a pontuação, e `CounterPilot` nasce de uma visita à
+tela de ativação, não de uma decisão do lojista. A situação da loja não entra:
+as rotas públicas já filtram por loja ativa, e repetir isso aqui fecharia a
+adesão de lojas em rascunho que hoje podem convidar.
 """
 from django.conf import settings
-
-from apps.tenants.models import Tenant
 
 MIN_PRIVACY_NOTICE = 120
 
@@ -37,9 +38,7 @@ def _terms_for(tenant, terms):
 
 def public_signup_open(tenant, *, terms=None) -> bool:
     """A página de adesão desta loja aceita gente nova agora?"""
-    if not _provider_brake_released():
-        return False
-    if tenant is None or tenant.status != Tenant.Status.ACTIVE:
+    if not _provider_brake_released() or tenant is None:
         return False
     return terms_ready(_terms_for(tenant, terms))
 
@@ -49,8 +48,6 @@ def signup_blockers(tenant, *, terms=None) -> list[str]:
     if not _provider_brake_released():
         return ["Adesão pública suspensa pelo provedor."]
     out = []
-    if tenant is None or tenant.status != Tenant.Status.ACTIVE:
-        out.append("A loja ainda não está ativa.")
     terms = _terms_for(tenant, terms)
     if not terms or not terms.active:
         out.append("Publique o regulamento do clube em Configurações.")

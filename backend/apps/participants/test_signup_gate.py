@@ -33,11 +33,12 @@ class SignupGateTests(TestCase):
         self.assertFalse(public_signup_open(self.tenant, terms=terms))
         self.assertIn("aviso de privacidade", signup_blockers(self.tenant, terms=terms)[0])
 
-    def test_store_not_active_stays_closed(self):
+    def test_draft_store_keeps_inviting_as_before(self):
+        # As rotas públicas já filtram por loja ativa; o portão não repete isso,
+        # senão fecharia a adesão de lojas que hoje podem convidar.
         Tenant.objects.filter(pk=self.tenant.pk).update(status=Tenant.Status.DRAFT)
         self.tenant.refresh_from_db()
-        self.assertFalse(public_signup_open(self.tenant, terms=self.terms()))
-        self.assertIn("não está ativa", signup_blockers(self.tenant)[0])
+        self.assertTrue(public_signup_open(self.tenant, terms=self.terms()))
 
     def test_one_store_open_does_not_open_another(self):
         other = Tenant.objects.create(name="Outra", slug="outra", status=Tenant.Status.ACTIVE)

@@ -287,7 +287,7 @@ test("Cadastro público fechado diz o que falta, não culpa o provedor",async ({
   await setup(page,"owner");
   await page.goto("/app/configuracoes");
   await section(page,/Página do clube/);
-  const row=page.getByText("Cadastro aberto ao público").locator("..");
+  const row=page.locator(".vf-row").filter({hasText:"Cadastro aberto ao público"});
   await expect(row).toContainText("Publique o regulamento do clube");
   await expect(row).toContainText("Fechado");
   await expect(page.getByText("Liberação feita pela equipe Vidalys")).toHaveCount(0);
