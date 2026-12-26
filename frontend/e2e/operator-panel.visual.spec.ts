@@ -80,7 +80,8 @@ test("Liberar o comercial exige confirmação e mostra o que falta",async({page}
     return r.fulfill({status:200,contentType:"application/json",
       body:JSON.stringify({store_slug:"loja-online",mode:"commercial",previous:"test"})});});
   await page.goto("/operador");
-  await page.getByRole("button",{name:"Todas as lojas"}).click();
+  // exact: o botão do estado vazio ("Ver todas as lojas") contém este mesmo texto.
+  await page.getByRole("button",{name:"Todas as lojas",exact:true}).click();
   await page.getByRole("button",{name:"Liberar modo comercial"}).click();
   // Um clique não libera: aparece o aviso dos tetos e o que ainda falta.
   expect(sent).toBeNull();
@@ -104,7 +105,7 @@ test("Sem pendência, o painel diz isso em vez de ficar vazio",async({page})=>{
   await panel(page,[store()]);
   await page.goto("/operador");
   await expect(page.getByRole("heading",{name:"Nenhuma loja com pendência"})).toBeVisible();
-  await page.getByRole("button",{name:"Ver todas as lojas"}).click();
+  await page.getByRole("button",{name:"Ver todas as lojas",exact:true}).click();
   await expect(page.getByRole("heading",{name:"Bibelô"})).toBeVisible();
   await expect(page.getByText("Nada pendente nesta loja.")).toBeVisible();
 });
