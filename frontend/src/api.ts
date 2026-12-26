@@ -125,7 +125,7 @@ async function getJson<T>(url: string): Promise<T> {
   return readResponse<T>(response);
 }
 
-async function writeJson<T>(method: "POST" | "PATCH", url: string, body: object): Promise<T> {
+async function writeJson<T>(method: "POST" | "PATCH" | "PUT", url: string, body: object): Promise<T> {
   const csrf = cookie("csrftoken");
   if (!csrf) throw new ApiError("Sessão de segurança não iniciada. Atualize a página.", 403);
   const response = await requestWithTimeout(url, {
@@ -699,6 +699,11 @@ export const merchantApi = {
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+encodeURIComponent(saleId)+"/undo/",{}),
   counterWallet: (tenantId:string,participantId:string)=>getJson<CounterWallet>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/counter/participants/"+encodeURIComponent(participantId)+"/wallet/"),
+  storefrontPromo: (tenantId:string)=>getJson<StorefrontPromoView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/storefront/promo/"),
+  saveStorefrontPromo: (tenantId:string,promo:Partial<StorefrontPromo>)=>
+    writeJson<{promo:StorefrontPromo}>("PUT",
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/storefront/promo/",promo),
   billingPlans: (tenantId:string)=>getJson<BillingView>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/plans/"),
   chooseBillingPlan: (tenantId:string,planCode:string)=>
@@ -1059,3 +1064,12 @@ export type BillingView={
   over_plan_limit:{active:number;limit:number;over:number}|null;
   payment:{automatic:boolean;how:string};
 };
+
+/** Convite do clube na vitrine da loja. Nasce desligado: vitrine é a loja da
+ *  pessoa, e nada aparece lá sem ela ligar. */
+export type StorefrontPromo={
+  enabled:boolean;layout:"bar"|"card";trigger:"load"|"delay"|"cart";
+  delay_seconds:number;headline:string;body:string;cta:string;accent:string;
+  frequency_days:number;show_cart_value:boolean;
+};
+export type StorefrontPromoView={promo:StorefrontPromo;store_id:string|null};

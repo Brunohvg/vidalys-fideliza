@@ -95,3 +95,60 @@ class StorefrontEarningView(APIView):
             return _open(Response({"detail": "Loja sem clube."}, status=404), seconds=0)
         # Resposta curta: a regra pode mudar no painel a qualquer momento.
         return _open(Response(data), seconds=30)
+
+
+class StorefrontPromoView(APIView):
+    """O convite da vitrine, visto e editado pelo lojista.
+
+    Separado das rotas públicas de propósito: aqui exige sessão e papel, e as
+    rotas públicas acima não leem sessão nenhuma. Misturar as duas coisas no
+    mesmo arquivo já seria um convite a enganos; misturar na mesma rota seria
+    um erro de segurança.
+    """
+    permission_classes = [IsAuthenticated]
+    authentication_classes = None            # usa o padrão do projeto, com sessão
+    http_method_names = ["get", "put", "options"]
+
+    def _member(self, request, tenant_id):
+        from apps.tenants.models import TenantMembership
+        return (TenantMembership.objects.filter(tenant_id=tenant_id, user=request.user)
+                .select_related("tenant").first())
+
+    def get(self, request, tenant_id):
+        from .storefront import promo_payload
+        member = self._member(request, tenant_id)
+        if member is None:
+            return Response({"detail": "Loja não encontrada."}, status=404)
+        return Response({"promo": promo_payload(member.tenant),
+                         "store_id": member.tenant.external_store_id})
+
+    def put(self, request, tenant_id):
+        from apps.tenants.models import TenantMembership
+        from .storefront import promo_payload
+        from .storefront_models import StorefrontPromo
+        member = self._member(request, tenant_id)
+        if member is None:
+            return Response({"detail": "Loja não encontrada."}, status=404)
+        if member.role not in (TenantMembership.Role.OWNER, TenantMembership.Role.ADMIN):
+            return Response({"detail": "Só o dono ou um administrador muda a vitrine."}, status=403)
+
+        data = request.data if isinstance(request.data, dict) else {}
+        fields = {"enabled", "layout", "trigger", "delay_seconds", "headline", "body",
+                  "cta", "accent", "frequency_days", "show_cart_value"}
+        if set(data) - fields:
+            return Response({"detail": "Dados do convite inválidos."}, status=400)
+
+        promo = StorefrontPromo.objects.filter(tenant=member.tenant).first()
+        if promo is None:
+            promo = StorefrontPromo(tenant=member.tenant)
+        for key, value in data.items():
+            setattr(promo, key, value)
+        promo.updated_by = request.user
+        try:
+            promo.full_clean(exclude=["tenant", "updated_by"])
+        except Exception as exc:                      # ValidationError do Django
+            detail = getattr(exc, "messages", None)
+            return Response({"detail": detail[0] if detail else "Dados do convite inválidos."},
+                            status=400)
+        promo.save()
+        return Response({"promo": promo_payload(member.tenant)})

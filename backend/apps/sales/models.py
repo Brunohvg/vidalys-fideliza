@@ -415,3 +415,6 @@ class OnlineCoupon(models.Model):
             models.CheckConstraint(condition=Q(points__gt=0), name="online_coupon_points_positive"),
             models.CheckConstraint(condition=Q(discount_cents__gt=0), name="online_coupon_discount_positive"),
         ]
+
+# Convite na vitrine, configurado pelo lojista. Ver storefront_models.
+from .storefront_models import StorefrontPromo  # noqa: E402,F401
