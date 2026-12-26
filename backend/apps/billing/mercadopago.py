@@ -1,0 +1,192 @@
+"""Assinatura da plataforma no Mercado Pago.
+
+Espelha a integração que já roda no Vidalys Flow, inclusive as defesas que ela
+tem e que valem a pena repetir:
+
+  - corpo de resposta do provedor NUNCA vai para a tela nem para o log: pode
+    conter dado pessoal do pagador;
+  - o `init_point` devolvido é conferido antes de virar link: só host do
+    Mercado Pago, só https;
+  - identificador vindo de fora é validado antes de entrar em URL;
+  - a assinatura do webhook é verificada por HMAC antes de qualquer leitura.
+
+O que NÃO é copiado do Flow: a aplicação. Cada produto tem a sua, porque a URL
+de webhook é configurada por aplicação — o Flow não manda `notification_url` em
+nenhuma chamada, e se os dois compartilhassem a app, evento de assinatura do
+Fideliza chegaria no endpoint do Flow e seria descartado em silêncio. O lojista
+descobriria no dia em que pagasse e continuasse bloqueado.
+
+Este módulo é credencial da PLATAFORMA. Nada aqui usa credencial de lojista.
+"""
+import hashlib
+import hmac
+import json
+from decimal import Decimal
+from urllib.parse import quote, urlparse
+
+import requests
+from django.conf import settings
+
+API_URL = "https://api.mercadopago.com"
+TIMEOUT = (5, 20)
+
+
+class MercadoPagoError(RuntimeError):
+    """Mensagem já pronta para mostrar a uma pessoa, sem nada do provedor dentro."""
+
+
+def _token():
+    token = (getattr(settings, "FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "") or "").strip()
+    if not token:
+        raise MercadoPagoError("A cobrança por cartão ainda não está configurada.")
+    return token
+
+
+def configured():
+    return bool((getattr(settings, "FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "") or "").strip())
+
+
+def _request(method, path, *, payload=None, params=None, timeout=None):
+    try:
+        response = requests.request(
+            method, f"{API_URL}{path}",
+            headers={"Authorization": f"Bearer {_token()}",
+                     "Content-Type": "application/json"},
+            json=payload, params=params, timeout=timeout or TIMEOUT)
+    except requests.RequestException as exc:
+        raise MercadoPagoError("Não foi possível falar com o Mercado Pago.") from exc
+    if response.status_code >= 400:
+        # Sem corpo da resposta: ele pode trazer dado do pagador.
+        raise MercadoPagoError(
+            f"O Mercado Pago recusou a operação (HTTP {response.status_code}).")
+    try:
+        return response.json()
+    except ValueError as exc:
+        raise MercadoPagoError("Resposta inválida do Mercado Pago.") from exc
+
+
+def _site_url():
+    url = (getattr(settings, "FIDELIZA_SITE_URL", "") or "").rstrip("/")
+    if not url.startswith("https://"):
+        raise MercadoPagoError("Configure FIDELIZA_SITE_URL com https antes de cobrar.")
+    return url
+
+
+def _safe_id(value, label):
+    value = str(value or "").strip()
+    if not value or len(value) > 100 or not value.replace("-", "").isalnum():
+        raise MercadoPagoError(f"{label} inválido.")
+    return value
+
+
+def plan_payload(plan):
+    """O plano como o Mercado Pago entende: valor mensal, em reais."""
+    if not plan.price_cents:
+        raise MercadoPagoError("Defina um preço maior que zero antes de publicar o plano.")
+    return {
+        "reason": f"Vidalys Fideliza — {plan.name}"[:120],
+        "auto_recurring": {
+            "frequency": 1,
+            "frequency_type": "months",
+            "transaction_amount": float(Decimal(plan.price_cents) / Decimal("100")),
+            "currency_id": "BRL",
+        },
+        "payment_methods_allowed": {
+            "payment_types": [{"id": "credit_card"}, {"id": "debit_card"}],
+        },
+        "back_url": f"{_site_url()}/app/assinatura",
+    }
+
+
+def publish_plan(plan):
+    """Cria ou atualiza o plano no Mercado Pago e guarda o id devolvido."""
+    payload = plan_payload(plan)
+    if plan.mercadopago_plan_id:
+        result = _request("PUT", f"/preapproval_plan/{_safe_id(plan.mercadopago_plan_id, 'Plano')}",
+                          payload=payload)
+    else:
+        result = _request("POST", "/preapproval_plan", payload=payload)
+    plan_id = str(result.get("id") or "")
+    if not plan_id:
+        raise MercadoPagoError("O Mercado Pago não devolveu o id do plano.")
+    plan.mercadopago_plan_id = plan_id
+    plan.save(update_fields=["mercadopago_plan_id"])
+    return plan_id
+
+
+def checkout_url(*, plan, external_reference, payer_email):
+    """O link que o lojista abre para pôr o cartão. Só devolve link do Mercado Pago."""
+    if not plan.mercadopago_plan_id:
+        raise MercadoPagoError("Este plano ainda não foi publicado no Mercado Pago.")
+    if not payer_email:
+        raise MercadoPagoError("Cadastre um e-mail de cobrança antes de assinar.")
+    result = _request("POST", "/preapproval", payload={
+        "preapproval_plan_id": plan.mercadopago_plan_id,
+        "reason": f"Assinatura Vidalys Fideliza — {plan.name}"[:120],
+        "external_reference": str(external_reference),
+        "payer_email": payer_email,
+        "back_url": f"{_site_url()}/app/assinatura",
+    })
+    url = str(result.get("init_point") or "")
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower()
+    trusted = (host == "mercadopago.com" or host.endswith(".mercadopago.com")
+               or host == "mercadopago.com.br" or host.endswith(".mercadopago.com.br"))
+    if parsed.scheme != "https" or not trusted:
+        raise MercadoPagoError("O Mercado Pago não devolveu um checkout reconhecido.")
+    return {"url": url, "preapproval_id": str(result.get("id") or "")}
+
+
+def fetch_preapproval(preapproval_id):
+    return _request("GET", f"/preapproval/{quote(_safe_id(preapproval_id, 'Assinatura'), safe='')}")
+
+
+def fetch_authorized_payment(invoice_id):
+    return _request("GET",
+                    f"/authorized_payments/{quote(_safe_id(invoice_id, 'Cobrança'), safe='')}")
+
+
+def search_authorized_payments(preapproval_id, *, limit=10):
+    preapproval_id = _safe_id(preapproval_id, "Assinatura")
+    payload = _request("GET", "/authorized_payments/search",
+                       params={"preapproval_id": preapproval_id, "offset": 0,
+                               "limit": max(1, min(int(limit), 20))},
+                       timeout=(2, 5))
+    results = payload.get("results") if isinstance(payload, dict) else []
+    if not isinstance(results, list):
+        return []
+    # O Mercado Pago já filtra, mas conferir de novo é barato e evita processar
+    # cobrança de outra assinatura por engano.
+    return [item for item in results if isinstance(item, dict)
+            and str(item.get("preapproval_id") or "") == preapproval_id]
+
+
+def verify_signature(*, body, headers):
+    """HMAC do cabeçalho x-signature. Sem segredo configurado, nada passa."""
+    secret = (getattr(settings, "FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET", "") or "").strip()
+    if not secret:
+        return False
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return False
+    data = payload.get("data") if isinstance(payload.get("data"), dict) else {}
+    resource_id = str(data.get("id") or "")
+    lowered = {str(k).lower(): str(v) for k, v in headers.items()}
+    parts = dict(item.strip().split("=", 1)
+                 for item in lowered.get("x-signature", "").split(",") if "=" in item)
+    request_id = lowered.get("x-request-id", "")
+    timestamp, received = parts.get("ts", ""), parts.get("v1", "")
+    if not (resource_id and request_id and timestamp and received):
+        return False
+    manifest = f"id:{resource_id};request-id:{request_id};ts:{timestamp};"
+    expected = hmac.new(secret.encode(), manifest.encode(), hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, received)
+
+
+def fetch_resource(topic, resource_id):
+    if topic == "subscription_preapproval":
+        return fetch_preapproval(resource_id)
+    if topic == "subscription_authorized_payment":
+        return fetch_authorized_payment(resource_id)
+    return None

@@ -37,6 +37,11 @@ class MerchantBillingTests(StoreFixture, TestCase):
         response = self.client.get(self.plans_url)
         self.assertEqual(response.data["payment"], {"automatic": False, "how": "pix_manual"})
 
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    def test_with_a_card_credential_the_screen_says_so(self):
+        response = self.client.get(self.plans_url)
+        self.assertEqual(response.data["payment"], {"automatic": True, "how": "card"})
+
     def test_first_choice_starts_a_trial_without_a_card(self):
         response = self.client.post(self.choose_url, {"plan_code": "pro"}, format="json")
         self.assertEqual(response.status_code, 200)

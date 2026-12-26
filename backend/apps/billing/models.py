@@ -27,6 +27,9 @@ class Plan(models.Model):
     max_participants = models.PositiveIntegerField(
         null=True, blank=True, help_text="Vazio = sem teto de participantes.")
     active = models.BooleanField(default=True)
+    # Id do plano no Mercado Pago. Vazio = ainda não publicado lá, e nesse caso
+    # a loja só assina por Pix conferido à mão.
+    mercadopago_plan_id = models.CharField(max_length=60, blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

@@ -291,3 +291,10 @@ SERVER_EMAIL = os.getenv("SERVER_EMAIL", DEFAULT_FROM_EMAIL).strip()
 # Cadastro publico de LOJISTAS; independente da adesao dos clientes dos programas.
 # OFF ate SMTP do worker validado, politica de privacidade e homologacao do fluxo.
 FIDELIZA_MERCHANT_SIGNUP_ENABLED = env_bool("FIDELIZA_MERCHANT_SIGNUP_ENABLED", False)
+
+# Assinatura por cartão (Mercado Pago). Credencial da PLATAFORMA, nunca do
+# lojista. Vazio = a tela de assinatura só oferece Pix conferido à mão.
+FIDELIZA_MERCADOPAGO_ACCESS_TOKEN = os.environ.get("FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "")
+FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET = os.environ.get("FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET", "")
+# Base https usada nos back_url do checkout.
+FIDELIZA_SITE_URL = os.environ.get("FIDELIZA_SITE_URL", "")
