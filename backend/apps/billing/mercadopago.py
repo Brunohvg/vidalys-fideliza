@@ -22,13 +22,21 @@ import hashlib
 import hmac
 import json
 from decimal import Decimal
-from urllib.parse import quote, urlparse
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote, urlencode, urlparse
+from urllib.request import HTTPRedirectHandler, Request, build_opener
 
-import requests
 from django.conf import settings
 
 API_URL = "https://api.mercadopago.com"
-TIMEOUT = (5, 20)
+TIMEOUT = 20
+MAX_BODY = 1_000_001
+
+
+class _NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        # Nunca levar o Bearer da plataforma para outro host.
+        return None
 
 
 class MercadoPagoError(RuntimeError):
@@ -46,22 +54,36 @@ def configured():
     return bool((getattr(settings, "FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "") or "").strip())
 
 
-def _request(method, path, *, payload=None, params=None, timeout=None):
+def _request(method, path, *, payload=None, params=None, timeout=None, opener=None):
+    """Chamada à API, pela biblioteca padrão.
+
+    Este projeto não usa cliente HTTP de terceiros em lugar nenhum — o cliente
+    da Nuvemshop também é urllib. Mantido assim de propósito: uma dependência a
+    menos é uma superfície a menos, e o Flow usar `requests` não é motivo para
+    trazer `requests` para cá.
+    """
+    url = f"{API_URL}{path}"
+    if params:
+        url = f"{url}?{urlencode(params)}"
+    body = json.dumps(payload).encode("utf-8") if payload is not None else None
+    request = Request(url, data=body, method=method, headers={
+        "Authorization": f"Bearer {_token()}",
+        "Content-Type": "application/json",
+        "Accept": "application/json",
+    })
+    transport = opener or build_opener(_NoRedirect())
     try:
-        response = requests.request(
-            method, f"{API_URL}{path}",
-            headers={"Authorization": f"Bearer {_token()}",
-                     "Content-Type": "application/json"},
-            json=payload, params=params, timeout=timeout or TIMEOUT)
-    except requests.RequestException as exc:
-        raise MercadoPagoError("Não foi possível falar com o Mercado Pago.") from exc
-    if response.status_code >= 400:
-        # Sem corpo da resposta: ele pode trazer dado do pagador.
+        with transport.open(request, timeout=timeout or TIMEOUT) as response:
+            raw = response.read(MAX_BODY)
+    except HTTPError as exc:
+        # Sem o corpo da resposta: ele pode trazer dado do pagador.
         raise MercadoPagoError(
-            f"O Mercado Pago recusou a operação (HTTP {response.status_code}).")
+            f"O Mercado Pago recusou a operação (HTTP {exc.code}).") from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise MercadoPagoError("Não foi possível falar com o Mercado Pago.") from exc
     try:
-        return response.json()
-    except ValueError as exc:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError) as exc:
         raise MercadoPagoError("Resposta inválida do Mercado Pago.") from exc
 
 
@@ -151,7 +173,7 @@ def search_authorized_payments(preapproval_id, *, limit=10):
     payload = _request("GET", "/authorized_payments/search",
                        params={"preapproval_id": preapproval_id, "offset": 0,
                                "limit": max(1, min(int(limit), 20))},
-                       timeout=(2, 5))
+                       timeout=5)
     results = payload.get("results") if isinstance(payload, dict) else []
     if not isinstance(results, list):
         return []
