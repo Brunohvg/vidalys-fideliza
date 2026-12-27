@@ -37,6 +37,6 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="subscriptionintent",
             index=models.Index(fields=["payer_email", "plan", "status"],
-                               name="billing_sub_payer_e_7b9c2f_idx"),
+                               name="billing_sub_payer_e_83674e_idx"),
         ),
     ]
