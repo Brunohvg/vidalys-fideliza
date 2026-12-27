@@ -582,16 +582,26 @@ export default function OperatorPanel(){
   const load=async()=>{
     setLoading(true);setError("");
     try{
-      const [overview,planList,backData]=await Promise.all([
-        operatorApi.stores(),operatorApi.plans(),operatorApi.backoffice()]);
-      setData(overview);setPlans(planList);setBack(backData);setDenied(false);
+      const [overview,planList]=await Promise.all([operatorApi.stores(),operatorApi.plans()]);
+      setData(overview);setPlans(planList);setDenied(false);
     }catch(cause){
       if(cause instanceof ApiError&&(cause.status===401||cause.status===403)) setDenied(true);
       else setError(cause instanceof ApiError?cause.message:"Não foi possível carregar o painel agora.");
     }finally{ setLoading(false); }
   };
 
-  useEffect(()=>{void load();},[]);
+  /* A retaguarda carrega por fora do Promise.all de propósito.
+
+     Juntas, uma falha em qualquer consulta derrubaria as três, e o operador
+     perderia a fila de lojas — o trabalho do dia — por causa de uma contagem
+     de cadastros. Esta aqui pode falhar sozinha: a aba simplesmente não traz
+     número, e o resto do painel continua de pé. */
+  const loadBack=async()=>{
+    try{ setBack(await operatorApi.backoffice()); }
+    catch{ setBack(null); }
+  };
+
+  useEffect(()=>{void load();void loadBack();},[]);
 
   const shown=useMemo(()=>{
     const stores=data?.stores??[];
@@ -643,9 +653,11 @@ export default function OperatorPanel(){
         </button>
       </div>
 
-      {tab==="retaguarda" && back && (
-        <BackofficeView data={back} onDone={setBack}/>
-      )}
+      {tab==="retaguarda" && (back
+        ? <BackofficeView data={back} onDone={setBack}/>
+        : <div className="vf-card op-empty">
+            <p>Não foi possível carregar a retaguarda agora. O resto do painel segue valendo.</p>
+          </div>)}
 
       {tab==="planos" && plans && (
         <section className="op-list" aria-label="Catálogo de planos">
