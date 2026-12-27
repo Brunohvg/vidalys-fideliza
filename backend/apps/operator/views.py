@@ -10,9 +10,13 @@ from django.shortcuts import get_object_or_404
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.billing import mercadopago
 from apps.billing.access import snapshot as billing_snapshot
 from apps.billing.models import Plan, Subscription
 from apps.billing.operations import BillingOperationError, set_subscription
+from apps.billing.plan_operations import (EDITABLE as PLAN_FIELDS, PlanOperationError,
+                                          create_plan, plan_row, rows as plan_rows,
+                                          update_plan)
 from apps.sales.operations import OperationError, set_operation_mode
 from apps.sales.policy import COMMERCIAL, TEST
 from apps.tenants.models import Tenant
@@ -91,15 +95,86 @@ class OperatorStoreSubscriptionView(APIView):
 
 
 class OperatorPlansView(APIView):
-    """Os planos que existem, para a tela montar a escolha sem chutar código."""
+    """O catálogo de planos: ler e criar.
+
+    O GET serve dois públicos na mesma resposta: a tela de assinatura de uma
+    loja, que só precisa de código e nome, e a tela de catálogo, que precisa
+    saber se o plano está publicado no Mercado Pago e se o preço de lá ainda
+    bate com o daqui.
+    """
     permission_classes = [IsPlatformOperator]
-    http_method_names = ["get", "options"]
+    http_method_names = ["get", "post", "options"]
 
     def get(self, request):
         return Response({
-            "plans": [{"code": p.code, "name": p.name, "price_cents": p.price_cents,
-                       "max_participants": p.max_participants, "active": p.active}
-                      for p in Plan.objects.order_by("price_cents")],
+            "plans": plan_rows(),
             "states": [{"value": s.value, "label": s.label} for s in Subscription.State],
             "providers": [{"value": p.value, "label": p.label} for p in Subscription.Provider],
+            "mercadopago_configured": mercadopago.configured(),
         })
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - (set(PLAN_FIELDS) | {"code", "confirm"}):
+            return Response({"detail": "Dados do plano inválidos."}, status=400)
+        if data.get("confirm") != "CONFIRMO":
+            return Response({"detail": "Para confirmar, digite CONFIRMO."}, status=400)
+        changes = {k: v for k, v in data.items() if k in PLAN_FIELDS}
+        try:
+            plan = create_plan(request.user, code=data.get("code"), **changes)
+        except PlanOperationError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        return Response({"plan": plan_row(plan), "warnings": []}, status=201)
+
+
+class OperatorPlanView(APIView):
+    """Edita um plano. `code` não entra: é o identificador, não um rótulo."""
+    permission_classes = [IsPlatformOperator]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, code):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - (set(PLAN_FIELDS) | {"confirm"}):
+            return Response({"detail": "Dados do plano inválidos."}, status=400)
+        if data.get("confirm") != "CONFIRMO":
+            return Response({"detail": "Para confirmar, digite CONFIRMO."}, status=400)
+        plan = get_object_or_404(Plan, code=code)
+        changes = {k: v for k, v in data.items() if k in PLAN_FIELDS}
+        if not changes:
+            return Response({"detail": "Nada para mudar."}, status=400)
+        try:
+            plan, warnings = update_plan(plan, request.user, **changes)
+        except PlanOperationError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        return Response({"plan": plan_row(plan), "warnings": warnings})
+
+
+class OperatorPlanPublishView(APIView):
+    """Publica (ou republica) o plano no Mercado Pago.
+
+    Republicar é um pedido separado de propósito. Salvar um preço novo aqui não
+    deve disparar cobrança nova lá sem alguém dizer que é isso mesmo.
+    """
+    permission_classes = [IsPlatformOperator]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, code):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {"confirm"}:
+            return Response({"detail": "Dados inválidos."}, status=400)
+        if data.get("confirm") != "PUBLICAR":
+            return Response({"detail": "Para confirmar, digite PUBLICAR."}, status=400)
+        if not mercadopago.configured():
+            return Response(
+                {"detail": "Cobrança por cartão não está configurada neste ambiente."},
+                status=409)
+        plan = get_object_or_404(Plan, code=code)
+        if not plan.active:
+            return Response({"detail": "Plano inativo não vai para o Mercado Pago."},
+                            status=409)
+        try:
+            mercadopago.publish_plan(plan)
+        except mercadopago.MercadoPagoError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        plan.refresh_from_db()
+        return Response({"plan": plan_row(plan)})

@@ -1050,11 +1050,27 @@ export type OperatorOverview = {
     granting:number; participants_active:number; reviews_pending:number;
   };
 };
+/** Um plano do catálogo, como o operador precisa ver.
+ *
+ *  `needs_republish` é o campo que importa: o preço aqui mudou, mas o Mercado
+ *  Pago continua cobrando `published_price_cents` até alguém republicar. Dois
+ *  números discordando sobre dinheiro tem que aparecer na tela, não ficar
+ *  implícito. */
+export type OperatorPlan = {
+  code:string; name:string; price_cents:number; max_participants:number|null;
+  active:boolean; published:boolean; needs_republish:boolean;
+  published_price_cents:number|null; live_subscriptions:number;
+};
 export type OperatorPlans = {
-  plans:{code:string;name:string;price_cents:number;max_participants:number|null;active:boolean}[];
+  plans:OperatorPlan[];
   states:{value:string;label:string}[];
   providers:{value:string;label:string}[];
+  mercadopago_configured:boolean;
 };
+export type PlanInput = Partial<{
+  name:string; price_cents:number; max_participants:number|null; active:boolean;
+}>;
+export type PlanSaved = {plan:OperatorPlan; warnings:string[]};
 export type SubscriptionInput = Partial<{
   plan_code:string; state:string; provider:string;
   trial_days:number; paid_until:string; note:string;
@@ -1071,6 +1087,15 @@ export const operatorApi = {
     postJson<{store_slug:string;subscription:SubscriptionView}>(
       "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/subscription/",
       {...changes, confirm:"CONFIRMO"}),
+  createPlan: (code:string, changes:PlanInput) =>
+    postJson<PlanSaved>("/api/v1/operator/plans/", {code, ...changes, confirm:"CONFIRMO"}),
+  updatePlan: (code:string, changes:PlanInput) =>
+    postJson<PlanSaved>("/api/v1/operator/plans/"+encodeURIComponent(code)+"/",
+                        {...changes, confirm:"CONFIRMO"}),
+  // Palavra própria: publicar manda cobrança para o provedor, salvar não.
+  publishPlan: (code:string) =>
+    postJson<{plan:OperatorPlan}>(
+      "/api/v1/operator/plans/"+encodeURIComponent(code)+"/publish/", {confirm:"PUBLICAR"}),
 };
 
 /** Assinatura vista pelo lojista. `payment.automatic` é falso enquanto a

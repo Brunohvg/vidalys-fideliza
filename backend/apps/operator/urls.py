@@ -1,11 +1,15 @@
 from django.urls import path
 
-from .views import (OperatorPlansView, OperatorStoreOperationView, OperatorStoresView,
+from .views import (OperatorPlansView, OperatorPlanPublishView, OperatorPlanView,
+                    OperatorStoreOperationView, OperatorStoresView,
                     OperatorStoreSubscriptionView, OperatorStoreView)
 
 urlpatterns = [
     path("operator/stores/", OperatorStoresView.as_view(), name="operator-stores"),
     path("operator/plans/", OperatorPlansView.as_view(), name="operator-plans"),
+    path("operator/plans/<slug:code>/", OperatorPlanView.as_view(), name="operator-plan"),
+    path("operator/plans/<slug:code>/publish/", OperatorPlanPublishView.as_view(),
+         name="operator-plan-publish"),
     path("operator/stores/<slug:slug>/", OperatorStoreView.as_view(), name="operator-store"),
     path("operator/stores/<slug:slug>/operation/", OperatorStoreOperationView.as_view(),
          name="operator-store-operation"),

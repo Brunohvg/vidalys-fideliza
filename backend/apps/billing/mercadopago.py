@@ -146,7 +146,10 @@ def publish_plan(plan):
     if not plan_id:
         raise MercadoPagoError("O Mercado Pago não devolveu o id do plano.")
     plan.mercadopago_plan_id = plan_id
-    plan.save(update_fields=["mercadopago_plan_id"])
+    # Guardar COM QUE preço foi publicado é o que deixa a divergência visível
+    # depois, quando alguém mudar o preço aqui e esquecer de republicar.
+    plan.mercadopago_price_cents = plan.price_cents
+    plan.save(update_fields=["mercadopago_plan_id", "mercadopago_price_cents"])
     return plan_id
 
 

@@ -81,3 +81,17 @@
  .op-action{flex:1 1 100%}
  .op-confirm-row .vf-btn{flex:1 1 100%}
 }
+
+/* Catálogo de planos. Mexer em plano é raro e vale para todas as lojas, então
+   fica numa aba própria: ninguém muda um preço achando que mexe numa loja só. */
+.op-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.op-tabs .vf-chip{display:inline-flex;align-items:center;gap:6px;min-height:45px;padding:0 16px;cursor:pointer}
+.op-tabs .vf-chip[aria-selected="true"]{background:var(--vf-ink);color:var(--vf-paper)}
+.op-plan{display:flex;flex-direction:column;gap:12px}
+.op-plan-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.op-plan-warn{display:flex;align-items:flex-start;gap:6px}
+.op-field-row{flex-direction:row;align-items:center;gap:8px}
+.op-field-row input[type="checkbox"]{width:20px;height:20px;flex:0 0 auto}
+@media (max-width:640px){
+  .op-plan-head{flex-direction:column}
+}
