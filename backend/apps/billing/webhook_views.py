@@ -90,6 +90,17 @@ class MercadoPagoWebhookView(APIView):
         Não achar é um resultado legítimo, não um erro a contornar: a
         assinatura fica sem dono e aparece na retaguarda para alguém olhar.
         """
+        # Referência nossa, quando existe. Só o caminho por API carimba uma,
+        # mas honrar continua certo: o valor vem da API do Mercado Pago, não
+        # do corpo do aviso, e é o identificador mais direto que existe.
+        reference = str(resource.get("external_reference") or "")
+        if reference:
+            nossa = (Subscription.objects.select_for_update()
+                     .filter(provider=Subscription.Provider.MERCADOPAGO,
+                             external_reference=reference).first())
+            if nossa is not None:
+                return nossa
+
         preapproval_id = str(resource.get("id") or "")
         if preapproval_id:
             ligada = (Subscription.objects.select_for_update()

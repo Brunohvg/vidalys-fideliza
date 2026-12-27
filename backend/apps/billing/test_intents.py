@@ -90,7 +90,7 @@ class WebhookCorrelationTests(TestCase):
         corpo = {"type": topic, "data": {"id": str(resource.get("id"))}}
         with mock.patch.object(mercadopago, "verify_signature", return_value=True), \
              mock.patch.object(mercadopago, "fetch_resource", return_value=resource):
-            return self.client.post(reverse("mercadopago-webhook"), corpo,
+            return self.client.post(reverse("billing-mercadopago-webhook"), corpo,
                                     content_type="application/json")
 
     def test_the_first_notice_binds_through_the_intent(self):
