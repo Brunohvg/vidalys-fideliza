@@ -116,3 +116,49 @@ class BillingEvent(models.Model):
             models.UniqueConstraint(fields=["provider", "external_id"],
                                     name="billing_event_unique"),
         ]
+
+
+class SubscriptionIntent(models.Model):
+    """A intenção de assinar, registrada ANTES de o lojista ir ao Mercado Pago.
+
+    Existe por causa de um fato do provedor: no fluxo em que o cartão é
+    digitado no checkout do Mercado Pago, quem abre o link é o lojista, e nós
+    não participamos da criação da assinatura. Então não temos onde carimbar
+    um identificador nosso — o `external_reference` só existe no caminho por
+    API, que exige o cartão passar por nós.
+
+    Sem isto, o aviso de "assinatura criada" chegaria sem dizer de qual loja é.
+    Com isto, casamos pelo par (e-mail de cobrança, plano) que nós mesmos
+    registramos no momento do clique.
+
+    Deliberadamente NÃO adivinhamos: se o par não bate com exatamente uma
+    intenção aberta, a assinatura fica sem dono e aparece na retaguarda. Loja
+    errada marcada como paga é pior que loja nenhuma.
+    """
+
+    class Status(models.TextChoices):
+        OPEN = "open", "Aguardando o lojista concluir"
+        MATCHED = "matched", "Casada com a assinatura"
+        EXPIRED = "expired", "Expirou sem conclusão"
+
+    # Intenção mais velha que isto não casa mais: o lojista desistiu e voltou
+    # semanas depois é outro ato, não a continuação deste.
+    LIFETIME_DAYS = 7
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey("tenants.Tenant", on_delete=models.CASCADE,
+                               related_name="subscription_intents")
+    plan = models.ForeignKey(Plan, on_delete=models.PROTECT, related_name="intents")
+    # Guardado já normalizado: é por ele que o casamento acontece.
+    payer_email = models.EmailField()
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.OPEN)
+    created_at = models.DateTimeField(auto_now_add=True)
+    matched_at = models.DateTimeField(null=True, blank=True)
+    preapproval_id = models.CharField(max_length=60, blank=True, default="")
+
+    class Meta:
+        indexes = [models.Index(fields=["payer_email", "plan", "status"])]
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.tenant_id} quer {self.plan_id} ({self.status})"

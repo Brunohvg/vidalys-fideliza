@@ -132,21 +132,18 @@ class ClientTests(TestCase):
         for bad in ("http://mercadopago.com.br/x", "https://mercadopago.com.br.evil.invalid/x",
                     "https://evil.invalid/x", ""):
             with mock.patch.object(mercadopago, "_request",
-                                   return_value={"init_point": bad, "id": "p1"}):
+                                   return_value={"status": "active", "init_point": bad}):
                 with self.assertRaises(mercadopago.MercadoPagoError):
-                    mercadopago.checkout_url(plan=plan, external_reference="r",
-                                             payer_email="a@b.invalid")
+                    mercadopago.subscribe_link(plan)
 
     def test_a_real_mercado_pago_link_passes(self):
         plan = Plan.objects.get(code="pro")
         plan.mercadopago_plan_id = "plano123"
         plan.save(update_fields=["mercadopago_plan_id"])
-        with mock.patch.object(mercadopago, "_request", return_value={
-                "init_point": "https://www.mercadopago.com.br/subscriptions/checkout?x=1",
-                "id": "pre-1"}):
-            result = mercadopago.checkout_url(plan=plan, external_reference="r",
-                                              payer_email="a@b.invalid")
-        self.assertEqual(result["preapproval_id"], "pre-1")
+        url = "https://www.mercadopago.com.br/subscriptions/checkout?x=1"
+        with mock.patch.object(mercadopago, "_request",
+                               return_value={"status": "active", "init_point": url}):
+            self.assertEqual(mercadopago.subscribe_link(plan), url)
 
     def test_an_identifier_from_outside_is_validated_before_entering_a_url(self):
         for bad in ("../../preapproval", "a b", "x" * 101, ""):

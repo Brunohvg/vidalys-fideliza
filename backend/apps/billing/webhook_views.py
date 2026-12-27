@@ -21,7 +21,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from . import mercadopago
+from . import intents, mercadopago
 from .models import BillingEvent, Subscription
 
 logger = logging.getLogger(__name__)
@@ -78,18 +78,57 @@ class MercadoPagoWebhookView(APIView):
         self._apply(event, topic, resource)
         return Response(status=200)
 
+    def _find(self, topic, resource):
+        """De qual loja é esta assinatura. Duas vias, nesta ordem.
+
+        1. Já ligada antes: achamos pelo id da assinatura no provedor. É o caso
+           de todo aviso depois do primeiro — renovação, atraso, cancelamento.
+        2. Primeira vez: não existe referência nossa, porque a assinatura
+           nasceu no checkout do Mercado Pago. Casamos com a intenção que o
+           lojista abriu ao clicar em assinar.
+
+        Não achar é um resultado legítimo, não um erro a contornar: a
+        assinatura fica sem dono e aparece na retaguarda para alguém olhar.
+        """
+        # Referência nossa, quando existe. Só o caminho por API carimba uma,
+        # mas honrar continua certo: o valor vem da API do Mercado Pago, não
+        # do corpo do aviso, e é o identificador mais direto que existe.
+        reference = str(resource.get("external_reference") or "")
+        if reference:
+            nossa = (Subscription.objects.select_for_update()
+                     .filter(provider=Subscription.Provider.MERCADOPAGO,
+                             external_reference=reference).first())
+            if nossa is not None:
+                return nossa
+
+        preapproval_id = str(resource.get("id") or "")
+        if preapproval_id:
+            ligada = (Subscription.objects.select_for_update()
+                      .filter(provider=Subscription.Provider.MERCADOPAGO,
+                              external_reference=preapproval_id).first())
+            if ligada is not None:
+                return ligada
+        if topic != "subscription_preapproval":
+            return None
+        intent = intents.match_for(
+            payer_email=(resource.get("payer_email")
+                         or (resource.get("payer") or {}).get("email")),
+            mercadopago_plan_id=str(resource.get("preapproval_plan_id") or ""))
+        if intent is None:
+            return None
+        return intents.bind(intent, preapproval_id)
+
     @transaction.atomic
     def _apply(self, event, topic, resource):
-        reference = str(resource.get("external_reference") or "")
-        subscription = (Subscription.objects.select_for_update()
-                        .filter(provider=Subscription.Provider.MERCADOPAGO,
-                                external_reference=reference).first() if reference else None)
+        subscription = self._find(topic, resource)
         if subscription is None:
-            # Assinatura que não é nossa, ou referência que não bate. Marcamos
-            # como processado para não ficar reprocessando para sempre.
+            # Ninguém reclamou esta assinatura. Marcamos como processado para
+            # não reprocessar para sempre, mas ela fica visível na retaguarda:
+            # loja que pagou e ninguém ligou é exatamente o que não pode passar
+            # despercebido.
             event.processed_at = timezone.now()
             event.save(update_fields=["processed_at"])
-            logger.warning("mercadopago_webhook_sem_assinatura ref=%s", bool(reference))
+            logger.warning("mercadopago_webhook_sem_dono topic=%s", topic)
             return
 
         before = subscription.state

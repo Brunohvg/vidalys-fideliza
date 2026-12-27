@@ -153,27 +153,37 @@ def publish_plan(plan):
     return plan_id
 
 
-def checkout_url(*, plan, external_reference, payer_email):
-    """O link que o lojista abre para pôr o cartão. Só devolve link do Mercado Pago."""
-    if not plan.mercadopago_plan_id:
-        raise MercadoPagoError("Este plano ainda não foi publicado no Mercado Pago.")
-    if not payer_email:
-        raise MercadoPagoError("Cadastre um e-mail de cobrança antes de assinar.")
-    result = _request("POST", "/preapproval", payload={
-        "preapproval_plan_id": plan.mercadopago_plan_id,
-        "reason": f"Assinatura Vidalys Fideliza — {plan.name}"[:120],
-        "external_reference": str(external_reference),
-        "payer_email": payer_email,
-        "back_url": f"{_site_url()}/app/assinatura",
-    })
-    url = str(result.get("init_point") or "")
+def _trusted_checkout(url):
+    """Só devolve link que é mesmo do Mercado Pago, por https."""
     parsed = urlparse(url)
     host = (parsed.hostname or "").lower()
     trusted = (host == "mercadopago.com" or host.endswith(".mercadopago.com")
                or host == "mercadopago.com.br" or host.endswith(".mercadopago.com.br"))
     if parsed.scheme != "https" or not trusted:
         raise MercadoPagoError("O Mercado Pago não devolveu um checkout reconhecido.")
-    return {"url": url, "preapproval_id": str(result.get("id") or "")}
+    return url
+
+
+def subscribe_link(plan):
+    """O link que o lojista abre para assinar. O cartão nunca passa por nós.
+
+    Substituiu uma versão que chamava `POST /preapproval` esperando receber um
+    link. Não é assim: aquele caminho é o da API, e exige o `card_token_id` do
+    pagador — ou seja, o cartão digitado na NOSSA página, com a tokenização e a
+    superfície de PCI que vêm junto. Sem o token ele devolve
+    `400 card_token_id is required`, que foi exatamente o que o primeiro teste
+    contra a API real recebeu.
+
+    O link certo é o do próprio plano publicado: o lojista contrata no checkout
+    do Mercado Pago e a assinatura nasce lá. O preço disso é não termos onde
+    carimbar uma referência nossa — quem resolve isso é o `SubscriptionIntent`.
+    """
+    if not plan.mercadopago_plan_id:
+        raise MercadoPagoError("Este plano ainda não foi publicado no Mercado Pago.")
+    data = _request("GET", f"/preapproval_plan/{quote(_safe_id(plan.mercadopago_plan_id, 'Plano'), safe='')}")
+    if str(data.get("status") or "") != "active":
+        raise MercadoPagoError("Este plano não está ativo no Mercado Pago.")
+    return _trusted_checkout(str(data.get("init_point") or ""))
 
 
 def fetch_preapproval(preapproval_id):
