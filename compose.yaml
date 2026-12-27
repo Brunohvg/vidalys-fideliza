@@ -68,6 +68,12 @@ services:
       FIDELIZA_NUVEMSHOP_COUPON_OUTBOUND_ENABLED: ${FIDELIZA_NUVEMSHOP_COUPON_OUTBOUND_ENABLED:-0}
       FIDELIZA_PARTICIPANT_APPROVAL_ENABLED: ${FIDELIZA_PARTICIPANT_APPROVAL_ENABLED:-0}
       FIDELIZA_AUTO_CUSTOMER_LINK_ENABLED: ${FIDELIZA_AUTO_CUSTOMER_LINK_ENABLED:-0}
+      # Assinatura por cartão (fase 5b). Somente na API: nenhum worker fala com
+      # o Mercado Pago, então o token não precisa existir nos outros contêineres.
+      # Ausentes = a tela de assinatura só oferece Pix conferido à mão.
+      FIDELIZA_MERCADOPAGO_ACCESS_TOKEN: ${FIDELIZA_MERCADOPAGO_ACCESS_TOKEN:-}
+      FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET: ${FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET:-}
+      FIDELIZA_SITE_URL: ${FIDELIZA_SITE_URL:-}
     depends_on:
       redis:
         condition: service_healthy
