@@ -95,3 +95,12 @@
 @media (max-width:640px){
   .op-plan-head{flex-direction:column}
 }
+
+/* Retaguarda. O número na aba é o que precisa de ação: quem abre o painel tem
+   que ver que há trabalho sem precisar clicar para descobrir. */
+.op-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;
+  height:20px;padding:0 6px;margin-left:6px;border-radius:10px;
+  background:var(--vf-danger,#b3261e);color:#fff;font-size:12px;font-weight:700}
+.op-back{display:flex;flex-direction:column;gap:8px}
+.op-back-row{display:flex;flex-direction:column;gap:12px}
+.op-back-title{margin:8px 0 0}

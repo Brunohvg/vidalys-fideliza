@@ -1076,6 +1076,39 @@ export type SubscriptionInput = Partial<{
   trial_days:number; paid_until:string; note:string;
 }>;
 
+/** A fila de retaguarda: o que antes só existia no /admin.
+ *
+ *  Os e-mails chegam mascarados do servidor (`ma•••@exemplo.com`). A tela
+ *  nunca recebe o endereço inteiro, então não tem como vazá-lo. */
+export type BackofficeLevel = "alto"|"medio"|"baixo";
+export type PrivacyRow = {
+  id:string; topic:string; topic_label:string; state:string; state_label:string;
+  store_id:string; store_name:string|null; days_waiting:number|null; level:BackofficeLevel;
+};
+export type OrphanRow = {
+  email:string; verified_at:string|null; days_waiting:number|null;
+  active:boolean; level:BackofficeLevel;
+};
+export type DivergenceRow = {
+  store_slug:string; store_name:string; platform:string;
+  installation_store_id:string; tenant_store_id:string|null;
+  updated_at:string; level:BackofficeLevel;
+};
+export type RegistrationAction =
+  "cancel_pending"|"block_pending"|"unblock_pending"|"block_confirmed"|"unblock_confirmed";
+export type RegistrationRow = {
+  id:string; store_name:string; email:string; state_label:string;
+  requested_at:string; days_waiting:number|null;
+  actions:RegistrationAction[]; level:BackofficeLevel;
+};
+export type Backoffice = {
+  privacy:PrivacyRow[]; orphans:OrphanRow[]; divergences:DivergenceRow[];
+  registrations:RegistrationRow[];
+  email:{window_hours:number; total:number; failed:number};
+  totals:{privacy:number; orphans:number; divergences:number;
+          registrations:number; high:number};
+};
+
 export const operatorApi = {
   stores: () => getJson<OperatorOverview>("/api/v1/operator/stores/"),
   plans: () => getJson<OperatorPlans>("/api/v1/operator/plans/"),
@@ -1092,6 +1125,10 @@ export const operatorApi = {
   updatePlan: (code:string, changes:PlanInput) =>
     postJson<PlanSaved>("/api/v1/operator/plans/"+encodeURIComponent(code)+"/",
                         {...changes, confirm:"CONFIRMO"}),
+  backoffice: () => getJson<Backoffice>("/api/v1/operator/backoffice/"),
+  registrationAction: (id:string, action:RegistrationAction) =>
+    postJson<Backoffice>("/api/v1/operator/registrations/"+encodeURIComponent(id)+"/",
+                         {action, confirm:"CONFIRMO"}),
   // Palavra própria: publicar manda cobrança para o provedor, salvar não.
   publishPlan: (code:string) =>
     postJson<{plan:OperatorPlan}>(
