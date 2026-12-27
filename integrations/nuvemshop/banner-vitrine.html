@@ -23,7 +23,9 @@
      data-store="2686287"></div>
 <script src="https://fideliza-homolog.optarys.com.br/static/clube-vitrine.js" defer></script>
 
-<!-- O código em si mora em backend/static/clube-vitrine.js e é servido pela API.
+<!-- O código em si mora em backend/apps/sales/static/clube-vitrine.js e é servido
+     pela API. Fica DENTRO do app porque só o que está em apps/<app>/static/ é
+     recolhido pelo collectstatic; em backend/static/ ele dava 404 em produção.
      Assim o lojista cola duas linhas e nunca mais volta no tema: correção de bug
      e mudança de comportamento chegam sozinhas, sem ele reeditar nada.
      A tela Meu clube → Vitrine mostra estas duas linhas já preenchidas com o
