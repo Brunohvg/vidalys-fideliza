@@ -358,8 +358,15 @@ export type ProgramInfo={mode:"points"}|{mode:"giftback";percent_bps:number;cap_
 export type ProgramModeState={
   mode:"points"|"giftback";saved:boolean;giftback_bps:number;giftback_cap_cents:number;
   giftback_min_order_cents:number;giftback_validity_days:number;giftback_hold_days:number;average_ticket_cents?:number;
+  /** Carência mínima exigida para liberar o modo comercial nos canais do site.
+   *  Vem do backend para não existirem dois números que divergem com o tempo. */
+  site_min_hold_days?:number;
+  /** Se a carência pesa no comercial DESTA loja. Só vale para loja da Nuvemshop
+   *  que ganha crédito ou emite cupom pelo site. */
+  hold_affects_commercial?:boolean;
 };
-export type ProgramModeInput=Omit<ProgramModeState,"saved"|"average_ticket_cents">;
+export type ProgramModeInput=Omit<ProgramModeState,
+  "saved"|"average_ticket_cents"|"site_min_hold_days"|"hold_affects_commercial">;
 export type CounterWallet={
   program?:ProgramInfo;credit?:{available_cents:number;min_order_cents:number;in_site_coupon_cents?:number}|null;
   pilot_active:boolean;available:number;pending:number;reserved:number;next_expiry?:string|null;

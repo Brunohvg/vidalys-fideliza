@@ -363,3 +363,35 @@ test("Vendas só no site: só Pedidos, sem selo de conferir; cartão mostra o in
   await expect(page.getByText("Balcão ligado.")).toBeVisible();
   expect(posts).toEqual([{counter_enabled:true}]);
 });
+
+/* A carência "Na hora" tranca a loja no modo teste para as vendas do site:
+   sem janela de carência não há como estornar uma compra cancelada. Antes isso
+   só aparecia como bloqueio no painel do operador, meses depois de alguém ter
+   escolhido. Estes testes existem para a consequência ficar visível na hora. */
+async function modePanel(page:Page,extra:Record<string,unknown>){
+  await merchant(page);
+  const state={mode:"giftback",saved:true,giftback_bps:1000,giftback_cap_cents:2000,
+    giftback_min_order_cents:8000,giftback_validity_days:30,giftback_hold_days:7,
+    average_ticket_cents:15776,site_min_hold_days:7,...extra};
+  await page.route("**/api/v1/tenants/**/loyalty/program-mode/",r=>r.fulfill(json(state)));
+  await go(page,1440,"Meu clube");
+}
+
+test("Escolher 'Na hora' avisa que o comercial fica trancado",async({page})=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await modePanel(page,{hold_affects_commercial:true});
+  await page.getByRole("group",{name:"Liberação do crédito"})
+            .getByRole("button",{name:"Na hora"}).click();
+  await expect(page.getByText(/não pode ser liberada para o modo comercial/)).toBeVisible();
+  await page.getByRole("group",{name:"Liberação do crédito"})
+            .getByRole("button",{name:"7 dias"}).click();
+  await expect(page.getByText(/não pode ser liberada para o modo comercial/)).toHaveCount(0);
+});
+
+test("Loja que não vende pelo site não recebe o aviso",async({page})=>{
+  await page.setViewportSize({width:1440,height:1000});
+  await modePanel(page,{hold_affects_commercial:false});
+  await page.getByRole("group",{name:"Liberação do crédito"})
+            .getByRole("button",{name:"Na hora"}).click();
+  await expect(page.getByText(/não pode ser liberada para o modo comercial/)).toHaveCount(0);
+});
