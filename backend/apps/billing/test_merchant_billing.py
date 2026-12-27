@@ -37,7 +37,9 @@ class MerchantBillingTests(StoreFixture, TestCase):
         response = self.client.get(self.plans_url)
         self.assertEqual(response.data["payment"], {"automatic": False, "how": "pix_manual"})
 
-    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste")
+    # Cartão exige token E segredo: meia configuração não liga a cobrança.
+    @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste",
+                       FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="segredo-de-teste")
     def test_with_a_card_credential_the_screen_says_so(self):
         response = self.client.get(self.plans_url)
         self.assertEqual(response.data["payment"], {"automatic": True, "how": "card"})
