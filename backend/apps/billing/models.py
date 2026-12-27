@@ -30,6 +30,10 @@ class Plan(models.Model):
     # Id do plano no Mercado Pago. Vazio = ainda não publicado lá, e nesse caso
     # a loja só assina por Pix conferido à mão.
     mercadopago_plan_id = models.CharField(max_length=60, blank=True, default="")
+    # Preço com que este plano foi publicado lá. Diferente de `price_cents`
+    # significa que o Mercado Pago ainda cobra o antigo: discordância sobre
+    # dinheiro tem que ficar visível, nunca implícita.
+    mercadopago_price_cents = models.PositiveIntegerField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
