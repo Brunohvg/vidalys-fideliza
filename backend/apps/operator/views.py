@@ -17,9 +17,14 @@ from apps.billing.operations import BillingOperationError, set_subscription
 from apps.billing.plan_operations import (EDITABLE as PLAN_FIELDS, PlanOperationError,
                                           create_plan, plan_row, rows as plan_rows,
                                           update_plan)
+from apps.core.models import MerchantRegistration
+from apps.core.registration_operations import (ACTIONS as REGISTRATION_ACTIONS,
+                                               RegistrationOperationError)
+from apps.core.registration_operations import apply as apply_registration
 from apps.sales.operations import OperationError, set_operation_mode
 from apps.sales.policy import COMMERCIAL, TEST
 from apps.tenants.models import Tenant
+from .backoffice import backoffice
 from .panel import overview, store_rows
 from .permissions import IsPlatformOperator
 
@@ -178,3 +183,38 @@ class OperatorPlanPublishView(APIView):
             return Response({"detail": str(exc)}, status=409)
         plan.refresh_from_db()
         return Response({"plan": plan_row(plan)})
+
+
+class OperatorBackofficeView(APIView):
+    """A fila que antes só existia no /admin: privacidade, cadastros, divergências."""
+    permission_classes = [IsPlatformOperator]
+    http_method_names = ["get", "options"]
+
+    def get(self, request):
+        return Response(backoffice())
+
+
+class OperatorRegistrationActionView(APIView):
+    """Cancela, bloqueia ou restaura um cadastro de lojista.
+
+    Excluir cadastro não mora aqui de propósito: é irreversível, e cancelar
+    resolve o caso real. Continua só no Admin, onde é um caminho deliberado.
+    """
+    permission_classes = [IsPlatformOperator]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, pk):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {"action", "confirm"}:
+            return Response({"detail": "Dados inválidos."}, status=400)
+        action = data.get("action")
+        if action not in REGISTRATION_ACTIONS:
+            return Response({"detail": "Ação desconhecida."}, status=400)
+        if data.get("confirm") != "CONFIRMO":
+            return Response({"detail": "Para confirmar, digite CONFIRMO."}, status=400)
+        registration = get_object_or_404(MerchantRegistration, pk=pk)
+        try:
+            apply_registration(registration, action, request.user)
+        except RegistrationOperationError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        return Response(backoffice())
