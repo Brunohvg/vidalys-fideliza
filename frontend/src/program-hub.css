@@ -74,6 +74,11 @@
 .pm-field small{font-size:12.5px;line-height:1.5;color:var(--vf-muted)}
 .pm-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .pm-error{display:flex;gap:6px;align-items:center;font-size:13px;font-weight:700;color:var(--vf-danger)}
+/* Aviso de consequência, não de erro: a escolha é válida e salvável, só
+   trava o comercial. Por isso alinha no topo e não usa a cor de erro. */
+.pm-warn{display:flex;gap:6px;align-items:flex-start;font-size:13px;line-height:1.45;
+  color:var(--vf-ink);background:var(--vf-gold-soft,#fff8e1);border-radius:8px;padding:10px 12px}
+.pm-warn svg{flex:0 0 auto;margin-top:2px}
 .pm-sim{display:flex;gap:14px;align-items:flex-start;padding:16px;border-radius:16px;background:linear-gradient(160deg,var(--vf-surface),var(--vf-info-soft));
  border:1px solid var(--vf-border)}
 .pm-sim-ico{width:44px;height:44px;flex:none;border-radius:12px;display:grid;place-items:center;background:var(--vf-primary);color:var(--vf-surface)}

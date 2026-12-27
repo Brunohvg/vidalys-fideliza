@@ -49,6 +49,12 @@ export default function ProgramModePanel({tenantId,canEdit,onMode}:{tenantId:str
   state.giftback_hold_days!==draft.giftback_hold_days||!state.saved;
  const set=<K extends keyof ProgramModeInput>(key:K,value:ProgramModeInput[K])=>{setDraft(d=>({...d,[key]:value}));setNotice("");};
  const minProblem=draft.giftback_min_order_cents<=draft.giftback_cap_cents?"O pedido mínimo precisa ser maior que o teto do crédito.":"";
+ /* "Na hora" é uma escolha com consequência escondida: ela tranca a loja no
+    modo teste para as vendas do site, porque sem carência não há janela para
+    o estorno de uma compra cancelada. Antes isso só aparecia como um bloqueio
+    no painel do operador, meses depois. Agora aparece na hora de escolher. */
+ const minHold=state.site_min_hold_days??7;
+ const holdBlocksCommercial=Boolean(state.hold_affects_commercial)&&draft.giftback_hold_days<minHold;
  const save=async(next:ProgramModeInput)=>{
   if(busy||!canEdit)return;setBusy(true);setError("");setNotice("");
   try{const s=await merchantApi.saveProgramMode(tenantId,next);setState({...s,average_ticket_cents:state.average_ticket_cents});onMode(s.mode,true);
@@ -101,7 +107,15 @@ export default function ProgramModePanel({tenantId,canEdit,onMode}:{tenantId:str
     <fieldset className="pm-field"><legend>Libera depois de</legend>
      <div className="vf-pills" role="group" aria-label="Liberação do crédito">
       {HOLDS.map(v=><Pill key={v} on={draft.giftback_hold_days===v} label={v===0?"Na hora":v+" dias"} onClick={()=>set("giftback_hold_days",v)}/>)}</div>
-     <small>7 dias cobre trocas e devoluções.</small></fieldset>
+     {holdBlocksCommercial
+       ? <small className="pm-warn" role="status">
+           <TriangleAlert size={14} aria-hidden="true"/> Com carência abaixo de {minHold} dias,
+           esta loja <strong>não pode ser liberada para o modo comercial</strong> nas vendas do
+           site: é o prazo para cancelamento e reembolso aparecerem. Dá para salvar e continuar
+           no modo teste.
+         </small>
+       : <small>{minHold} dias cobre trocas e devoluções.</small>}
+    </fieldset>
    </div>
 
    <div className="pm-sim" aria-live="polite">

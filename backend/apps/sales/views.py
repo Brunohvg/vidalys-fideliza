@@ -573,13 +573,28 @@ GIFTBACK_LIMITS = {
 
 def present_mode(tenant):
     from .models import ProgramMode
+    from .policy import SITE_MIN_HOLD_DAYS
     row = ProgramMode.objects.filter(tenant=tenant).first()
     defaults = ProgramMode(tenant=tenant)
     source = row or defaults
+    pilot = _pilot_of(tenant)
     return {
         "mode": source.mode, "saved": row is not None,
         **{key: getattr(source, key) for key in GIFTBACK_LIMITS},
+        # A tela precisa saber a carência mínima e se ela vale para ESTA loja,
+        # senão o lojista escolhe "Na hora" e descobre meses depois que isso
+        # trancou a loja no modo teste. O número vem daqui para não existir
+        # dois sete, um no backend e outro na tela, que divergem com o tempo.
+        "site_min_hold_days": SITE_MIN_HOLD_DAYS,
+        "hold_affects_commercial": bool(
+            tenant.platform == "nuvemshop" and pilot is not None
+            and (pilot.online_earning or pilot.online_coupons)),
     }
+
+
+def _pilot_of(tenant):
+    from .models import CounterPilot
+    return CounterPilot.objects.filter(tenant=tenant).first()
 
 
 class ProgramModeView(APIView):
