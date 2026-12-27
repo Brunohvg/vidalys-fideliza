@@ -70,6 +70,7 @@ def main():
         ("billing", "0002_seed_plans"),
         ("billing", "0003_plan_mercadopago"),
         ("billing", "0004_plan_mercadopago_price"),
+        ("billing", "0005_subscription_intent"),
         ("nuvemshop", "0012_order_event_backfill_topic"),
         ("loyalty", "0002_voucher_reward_origin"),
         ("loyalty", "0003_voucher_redemption_evidence"),
