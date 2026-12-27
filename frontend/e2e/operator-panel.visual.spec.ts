@@ -29,14 +29,24 @@ function store(over:Partial<Row>={}):Row{
   return {...base(),...over};
 }
 
-const PLANS={plans:[{code:"pro",name:"Pro",price_cents:14900,max_participants:null,active:true}],
+const PLANS={plans:[{code:"pro",name:"Pro",price_cents:14900,max_participants:null,
+                     active:true,published:false,needs_republish:false,
+                     published_price_cents:null,live_subscriptions:1}],
              states:[{value:"active",label:"Em dia"},{value:"past_due",label:"Em atraso"}],
-             providers:[{value:"manual",label:"Conferido à mão"}]};
+             providers:[{value:"manual",label:"Conferido à mão"}],
+             mercadopago_configured:false};
 
 async function panel(page:Page,stores:Row[],status=200){
   await page.context().addCookies([
     {name:"csrftoken",value:"csrf-de-teste",domain:"127.0.0.1",path:"/"},
   ]);
+  // A retaguarda é outra consulta e carrega por fora: mockada para não deixar
+  // a aba num estado de erro no meio de um teste que não é sobre ela.
+  await page.route("**/api/v1/operator/backoffice/",r=>r.fulfill({
+    status:200,contentType:"application/json",body:JSON.stringify({
+      privacy:[],orphans:[],divergences:[],registrations:[],
+      email:{window_hours:24,total:0,failed:0},
+      totals:{privacy:0,orphans:0,divergences:0,registrations:0,high:0}})}));
   await page.route("**/api/v1/operator/plans/",r=>r.fulfill({
     status,contentType:"application/json",body:JSON.stringify(PLANS)}));
   await page.route("**/api/v1/operator/stores/",r=>r.fulfill({

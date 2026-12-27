@@ -1,8 +1,9 @@
 import {useEffect,useMemo,useState} from "react";
-import {CheckCircle2,CreditCard,RefreshCw,ShieldAlert,Store,TriangleAlert} from "lucide-react";
+import {CheckCircle2,CreditCard,Inbox,RefreshCw,ShieldAlert,Store,
+        TriangleAlert} from "lucide-react";
 import {ApiError,operatorApi} from "./api";
-import type {OperatorOverview,OperatorPlan,OperatorPlans,OperatorStore,
-              PlanInput,SubscriptionInput} from "./api";
+import type {Backoffice,OperatorOverview,OperatorPlan,OperatorPlans,OperatorStore,
+              PlanInput,RegistrationAction,RegistrationRow,SubscriptionInput} from "./api";
 import "./vf-ui.css";
 import "./operator-panel.css";
 
@@ -419,6 +420,155 @@ function NewPlan({onDone}:{onDone:()=>void}){
   );
 }
 
+/* A retaguarda: privacidade, cadastros, contas órfãs e divergências.
+
+   Os e-mails já chegam mascarados do servidor. A tela nunca tem o endereço
+   inteiro, então não há o que vazar aqui. */
+
+const ACTION_LABEL:Record<RegistrationAction,string>={
+  cancel_pending:"Cancelar cadastro",
+  block_pending:"Bloquear esta caixa",
+  unblock_pending:"Liberar para novo cadastro",
+  block_confirmed:"Bloquear acesso",
+  unblock_confirmed:"Restaurar acesso",
+};
+
+function waited(days:number|null){
+  if(days===null) return "";
+  if(days<=0) return "hoje";
+  if(days===1) return "há 1 dia";
+  return `há ${days} dias`;
+}
+
+function RegistrationRowCard({row,onDone}:{row:RegistrationRow;onDone:(b:Backoffice)=>void}){
+  const [busy,setBusy]=useState<RegistrationAction|null>(null);
+  const [error,setError]=useState("");
+
+  const run=async(action:RegistrationAction)=>{
+    setBusy(action);setError("");
+    try{ onDone(await operatorApi.registrationAction(row.id,action)); }
+    catch(cause){ setError(cause instanceof ApiError?cause.message:"Não deu para aplicar."); }
+    finally{ setBusy(null); }
+  };
+
+  return (
+    <article className="vf-card op-back-row">
+      <div className="op-plan-head">
+        <div>
+          <h3 className="vf-h3">{row.store_name}</h3>
+          <p className="op-slug">{row.email} · pedido {waited(row.days_waiting)}</p>
+        </div>
+        <span className={"vf-chip "+(LEVEL[row.level]?.chip??"is-soft")}>{row.state_label}</span>
+      </div>
+      <div className="op-actions">
+        {row.actions.map(action=>(
+          <button key={action} type="button" className="vf-btn is-small"
+                  onClick={()=>void run(action)} disabled={busy!==null}>
+            {busy===action?"Aplicando…":ACTION_LABEL[action]}
+          </button>
+        ))}
+      </div>
+      {error&&<p className="op-error" role="alert">{error}</p>}
+    </article>
+  );
+}
+
+function BackofficeView({data,onDone}:{data:Backoffice;onDone:(b:Backoffice)=>void}){
+  const nada=data.totals.privacy===0&&data.totals.orphans===0
+           &&data.totals.divergences===0&&data.totals.registrations===0;
+
+  if(nada) return (
+    <div className="vf-card op-empty">
+      <CheckCircle2 size={28} aria-hidden="true"/>
+      <h2>Nada na retaguarda</h2>
+      <p>
+        Nenhum pedido de privacidade aberto, nenhum cadastro parado e nenhuma
+        instalação divergente neste momento.
+      </p>
+    </div>
+  );
+
+  return (
+    <div className="op-list">
+      {data.privacy.length>0&&(
+        <section className="vf-card op-back" aria-label="Pedidos de privacidade">
+          <h2 className="vf-h3">Privacidade · {data.privacy.length}</h2>
+          <p className="op-note">
+            Pedidos da Nuvemshop aguardando tratamento, do mais antigo para o mais novo.
+          </p>
+          <ul className="op-pend">
+            {data.privacy.map(row=>(
+              <li key={row.id}>
+                <span className={"vf-chip "+(LEVEL[row.level]?.chip??"is-soft")}>
+                  {waited(row.days_waiting)}
+                </span>{" "}
+                {row.topic_label} · {row.store_name??`loja ${row.store_id}`} · {row.state_label}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.divergences.length>0&&(
+        <section className="vf-card op-back" aria-label="Instalações divergentes">
+          <h2 className="vf-h3">Instalação divergente · {data.divergences.length}</h2>
+          <p className="op-note">
+            <TriangleAlert size={14} aria-hidden="true"/> A loja instalada aponta para
+            um identificador diferente do cadastrado. Não corrija direto no banco:
+            confira qual dos dois está certo antes.
+          </p>
+          <ul className="op-pend">
+            {data.divergences.map(row=>(
+              <li key={row.store_slug}>
+                <strong>{row.store_name}</strong> · instalação {row.installation_store_id} ·
+                cadastro {row.tenant_store_id??"sem identificador"} ({row.platform})
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.orphans.length>0&&(
+        <section className="vf-card op-back" aria-label="Contas sem loja">
+          <h2 className="vf-h3">Confirmou e parou · {data.orphans.length}</h2>
+          <p className="op-note">
+            Confirmaram o e-mail e nunca chegaram a ter loja. Vale entender onde
+            o cadastro travou.
+          </p>
+          <ul className="op-pend">
+            {data.orphans.map(row=>(
+              <li key={row.email}>
+                <span className={"vf-chip "+(LEVEL[row.level]?.chip??"is-soft")}>
+                  {waited(row.days_waiting)}
+                </span>{" "}
+                {row.email}{!row.active&&" · acesso bloqueado"}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {data.registrations.length>0&&(
+        <section aria-label="Cadastros de lojistas">
+          <h2 className="vf-h3 op-back-title">Cadastros · {data.registrations.length}</h2>
+          <p className="op-note">
+            Excluir cadastro não fica aqui: é irreversível, e cancelar já invalida
+            o link. Para excluir, use o Admin.
+          </p>
+          {data.registrations.map(row=>(
+            <RegistrationRowCard key={row.id} row={row} onDone={onDone}/>
+          ))}
+        </section>
+      )}
+
+      <p className="op-note">
+        E-mail nas últimas {data.email.window_hours}h: {data.email.total} enviado(s)
+        {data.email.failed>0?`, ${data.email.failed} com falha`:", nenhuma falha"}.
+      </p>
+    </div>
+  );
+}
+
 export default function OperatorPanel(){
   const [data,setData]=useState<OperatorOverview|null>(null);
   const [plans,setPlans]=useState<OperatorPlans|null>(null);
@@ -426,7 +576,8 @@ export default function OperatorPanel(){
   const [error,setError]=useState("");
   const [denied,setDenied]=useState(false);
   const [onlyPending,setOnlyPending]=useState(true);
-  const [tab,setTab]=useState<"lojas"|"planos">("lojas");
+  const [tab,setTab]=useState<"lojas"|"planos"|"retaguarda">("lojas");
+  const [back,setBack]=useState<Backoffice|null>(null);
 
   const load=async()=>{
     setLoading(true);setError("");
@@ -439,7 +590,18 @@ export default function OperatorPanel(){
     }finally{ setLoading(false); }
   };
 
-  useEffect(()=>{void load();},[]);
+  /* A retaguarda carrega por fora do Promise.all de propósito.
+
+     Juntas, uma falha em qualquer consulta derrubaria as três, e o operador
+     perderia a fila de lojas — o trabalho do dia — por causa de uma contagem
+     de cadastros. Esta aqui pode falhar sozinha: a aba simplesmente não traz
+     número, e o resto do painel continua de pé. */
+  const loadBack=async()=>{
+    try{ setBack(await operatorApi.backoffice()); }
+    catch{ setBack(null); }
+  };
+
+  useEffect(()=>{void load();void loadBack();},[]);
 
   const shown=useMemo(()=>{
     const stores=data?.stores??[];
@@ -484,7 +646,18 @@ export default function OperatorPanel(){
                 onClick={()=>setTab("planos")}>
           <CreditCard size={14} aria-hidden="true"/> Planos
         </button>
+        <button type="button" role="tab" className="vf-chip is-soft"
+                aria-selected={tab==="retaguarda"} onClick={()=>setTab("retaguarda")}>
+          <Inbox size={14} aria-hidden="true"/> Retaguarda
+          {back&&back.totals.high>0&&<span className="op-badge">{back.totals.high}</span>}
+        </button>
       </div>
+
+      {tab==="retaguarda" && (back
+        ? <BackofficeView data={back} onDone={setBack}/>
+        : <div className="vf-card op-empty">
+            <p>Não foi possível carregar a retaguarda agora. O resto do painel segue valendo.</p>
+          </div>)}
 
       {tab==="planos" && plans && (
         <section className="op-list" aria-label="Catálogo de planos">
