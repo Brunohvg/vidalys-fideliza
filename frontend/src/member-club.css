@@ -304,10 +304,14 @@
 
 /* Celular estreito: o cabeçalho é o aperto real - avatar, nome do clube, nome
    da loja e o botão de entrar na mesma linha de 390px. O nome da loja sai
-   primeiro, porque ele já aparece no corpo da página. */
+   primeiro, porque ele já aparece no corpo da página.
+
+   Só para VISITANTE: depois de entrar, essa mesma linha deixa de ser o nome da
+   loja e passa a ser "Olá, <nome>", que é a confirmação de quem está conectado
+   e não pode sumir. O e2e pegou isso. */
 @media(max-width:430px){
  .clb-top{gap:9px;padding:12px 14px}
- .clb-top-text span{display:none}
+ .clb-shell:not(.is-member) .clb-top-text span{display:none}
  .clb-top-text strong{font-size:15px}
  .clb-top-btn{padding:0 13px;font-size:13.5px}
  .clb-switch>div{flex-basis:100%}
