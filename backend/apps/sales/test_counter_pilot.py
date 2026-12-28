@@ -77,6 +77,25 @@ class CounterPilotTests(TestCase):
             self.assertTrue(pilot_enabled(self.tenant))
             self.assertFalse(pilot_enabled(self.other))                   # cada loja liga a sua
 
+    def test_preview_never_promises_points_a_sale_before_the_join_cannot_pay(self):
+        """A prévia e a conferência têm de usar a mesma regra.
+
+        A tela mostrava "≈ +1.500 pts" numa compra anterior à adesão e a
+        conferência creditava zero: o vendedor prometia no caixa o que o
+        sistema não pagava.
+        """
+        with override_settings(FIDELIZA_ENVIRONMENT="homolog", FIDELIZA_PILOT_TENANTS=frozenset({str(self.tenant.id)})):
+            self.activate()
+            antes = (self.ana.consent_at - timedelta(days=1)).isoformat()
+            sale = self.sale(50000, reported_paid_at=antes).data["sale"]
+            self.assertEqual(sale["points_preview"], 0)
+            listed = self.client.get(reverse("manual-sales", kwargs={"tenant_id": self.tenant.id})).json()
+            row = next(i for i in listed["items"] if i["id"] == sale["id"])
+            self.assertIn("compra anterior à entrada no clube: não gera pontos", row["alerts"])
+            out = self.approve(sale["id"]).data
+            self.assertEqual(out["points"], 0)
+            self.assertEqual(out["points_reason"], "before_join")
+
     def test_only_owner_toggles(self):
         with override_settings(FIDELIZA_ENVIRONMENT="homolog", FIDELIZA_PILOT_TENANTS=frozenset({str(self.tenant.id)})):
             self.client.force_login(self.admin)

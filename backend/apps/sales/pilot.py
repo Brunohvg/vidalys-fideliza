@@ -390,9 +390,9 @@ def grant_for_review(sale, reviewer):
     if left <= 0:
         return 0, "budget"
     points = min(points, left)
-    paid_at = sale.reported_paid_at or sale.created_at
-    if paid_at < max(participant.joined_at, participant.consent_at):
+    if predates_membership(sale, participant):
         return 0, "before_join"
+    paid_at = sale.reported_paid_at or sale.created_at
     now = timezone.now()
     unlock_at = max(now, paid_at) + timedelta(days=hold_days)
     digest = hashlib.sha256(f"{sale.pk}|{reviewer.pk}|{base}|{points}".encode()).hexdigest()
@@ -420,9 +420,23 @@ def average_ticket(tenant_id):
     return int(row["avg"]) if row["n"] and row["n"] >= MIN_HISTORY else 0
 
 
+def predates_membership(sale, participant) -> bool:
+    """Compra anterior à adesão não gera pontos.
+
+    Mesma regra para o crédito e para a prévia na tela: sem isto o balcão
+    promete pontos que a conferência não paga.
+    """
+    if participant is None:
+        return False
+    paid_at = sale.reported_paid_at or sale.created_at
+    return paid_at < max(participant.joined_at, participant.consent_at)
+
+
 def sale_alerts(sale, avg_ticket):
     alerts = []
     amount = sale.eligible_amount_cents
+    if sale.participant_id and predates_membership(sale, sale.participant):
+        alerts.append("compra anterior à entrada no clube: não gera pontos")
     if avg_ticket and amount >= HIGH_TICKET_MULTIPLIER * avg_ticket:
         alerts.append(f"{amount // avg_ticket}× o ticket médio")
     elif not avg_ticket and amount > FALLBACK_HIGH_CENTS:

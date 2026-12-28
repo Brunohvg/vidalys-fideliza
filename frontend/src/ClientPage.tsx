@@ -17,7 +17,10 @@ import "./clients.css";
 const money=(cents:number)=>(cents/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 const day=(iso:string|null)=>{if(!iso)return "—";const d=new Date(iso);
  return Number.isNaN(d.getTime())?"—":d.toLocaleDateString("pt-BR",{day:"2-digit",month:"short",year:"numeric"});};
-const short=(iso:string)=>new Date(iso).toLocaleDateString("pt-BR",{day:"2-digit",month:"2-digit"});
+/* Com validade de 1 ano "28/12" é lido como hoje. Mostra o ano fora do atual. */
+const short=(iso:string)=>{const d=new Date(iso);
+ return d.toLocaleDateString("pt-BR",d.getFullYear()===new Date().getFullYear()
+  ?{day:"2-digit",month:"2-digit"}:{day:"2-digit",month:"2-digit",year:"numeric"});};
 const MONTHS=["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
 const SALE_STATE:Record<string,[string,string]>={
  awaiting_member:["Sem cliente","is-soft"],awaiting_review:["Para conferir","is-gold"],
