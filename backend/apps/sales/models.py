@@ -416,5 +416,45 @@ class OnlineCoupon(models.Model):
             models.CheckConstraint(condition=Q(discount_cents__gt=0), name="online_coupon_discount_positive"),
         ]
 
+class ClubTier(models.Model):
+    """Nível VIP do clube: quem gasta mais ganha pontos a uma taxa maior.
+
+    Existe um LoyaltyTier em apps.loyalty, do motor antigo, que calcula nível
+    a partir de LoyaltyGrant. O clube não grava LoyaltyGrant — ele grava
+    SaleRecord — então aquele nível nunca se move para venda de balcão. Este
+    aqui é o nível do motor que está no ar, calculado do histórico que o clube
+    realmente produz.
+
+    O multiplicador entra ANTES do teto por venda: o teto continua sendo a
+    última palavra, e nível nenhum fura orçamento.
+    """
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    tenant = models.ForeignKey("tenants.Tenant", on_delete=models.PROTECT, related_name="club_tiers")
+    name = models.CharField(max_length=40)
+    # Gasto acumulado nos últimos 365 dias para entrar no nível.
+    minimum_spend_cents = models.PositiveBigIntegerField()
+    # 10000 = 1x. Teto de 3x espelha a trava já provada do motor antigo.
+    multiplier_bps = models.PositiveIntegerField(default=10000)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="club_tiers",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["minimum_spend_cents", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tenant", "minimum_spend_cents"], name="club_tier_threshold_once",
+            ),
+            models.CheckConstraint(
+                condition=Q(multiplier_bps__gte=10000, multiplier_bps__lte=30000),
+                name="club_tier_multiplier_range",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.name} ({self.multiplier_bps / 10000:g}x)"
+
+
 # Convite na vitrine, configurado pelo lojista. Ver storefront_models.
 from .storefront_models import StorefrontPromo  # noqa: E402,F401
