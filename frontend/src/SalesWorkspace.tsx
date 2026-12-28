@@ -605,12 +605,18 @@ function Orders({shared}:{shared:Shared}){
     status:COUNTER_STATE[s.state],dim:s.state==="rejected",club:Boolean(s.participant_id),
     at:new Date(s.reported_paid_at||s.created_at).getTime(),initials:s.participant_name,saleId:s.id,
     search:[s.participant_name,s.reference].join(" ").toLowerCase()};});
-  const online:Row[]=site.map(o=>{const st=SITE_STATUS(o);return {key:"s"+o.order_id,channel:"site",
-   title:(o.order_number?"#"+o.order_number:"Pedido "+o.order_id)+(o.participant_verified?" · cliente do clube":" · fora do clube"),
+  const online:Row[]=site.map(o=>{const st=SITE_STATUS(o);
+   /* O pedido do site creditou pontos numa carteira, então o sistema sabe de
+      quem é: mostrar "cliente do clube" escondia do lojista quem comprou. */
+   const pedido=o.order_number?"#"+o.order_number:"Pedido "+o.order_id;
+   const nome=o.participant_verified?(o.participant_name||"").trim():"";
+   return {key:"s"+o.order_id,channel:"site",
+   title:nome?`${nome} · ${pedido}`:pedido+(o.participant_verified?" · cliente do clube":" · fora do clube"),
    sub:o.paid_at?when(o.paid_at):"sem data de pagamento",cents:o.reported_total_cents,
    points:o.club_units?"+"+gain(o.club_units,isGift):noneLabel,status:st,
-   dim:st[1]==="is-danger",club:o.participant_verified,at:o.paid_at?new Date(o.paid_at).getTime():0,initials:null,
-   search:[o.order_number,o.order_id].join(" ").toLowerCase()};});
+   dim:st[1]==="is-danger",club:o.participant_verified,at:o.paid_at?new Date(o.paid_at).getTime():0,
+   initials:nome||null,
+   search:[o.order_number,o.order_id,nome].join(" ").toLowerCase()};});
   return [...counter,...online].sort((a,b)=>b.at-a.at);
  },[items,site,isGift,noneLabel]);
 

@@ -45,6 +45,14 @@ def _order_status(summary):
     return SaleRecord.OrderStatus.PENDING
 
 
+def _buyer_name(profile):
+    """Nome da compradora para o painel, quando a titularidade foi conferida."""
+    if profile is None:
+        return ""
+    participant = getattr(profile, "participant", None)
+    return getattr(participant, "display_name", "") or getattr(profile, "display_name", "")
+
+
 def _run_club(*, event, tenant, order, grant=False, profile=None):
     """Clube no site em duas etapas da reconsulta:
 
@@ -66,7 +74,9 @@ def _run_club(*, event, tenant, order, grant=False, profile=None):
         from apps.sales.online import handle_order
         with transaction.atomic():
             result = handle_order(tenant=tenant, order=order, order_id=event.order_id,
-                                  status=_order_status(summary), total_cents=summary["reported_total_cents"],
+                                  status=_order_status(summary),
+                                  # Base sem frete: ver _eligible_cents.
+                                  total_cents=summary["eligible_amount_cents"],
                                   profile=profile if grant else None, grant=grant, require_paid_at=True)
     except Exception:
         NuvemshopOrderRecheck.objects.update_or_create(event=event, defaults={
@@ -283,8 +293,10 @@ def recheck_order_event(*, event_id, opener=None, pause=None, reprocess=False):
     # de contatos do motor antigo logo abaixo, que recusa telefone sem +55.
     _run_club(event=event, tenant=tenant, order=order, grant=True)
     identity, profile = _buyer_identity(order, tenant)
-    summary = summarize_order(order, order_id=event.order_id,
-                              participant_verified=profile is not None)
+    summary = summarize_order(
+        order, order_id=event.order_id, participant_verified=profile is not None,
+        participant_name=_buyer_name(profile),
+    )
     if summary["currency"] != "BRL":
         raise RecheckBlocked("Somente BRL pode ser normalizado")
     status = _order_status(summary)
