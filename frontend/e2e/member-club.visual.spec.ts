@@ -94,7 +94,8 @@ test("Quem já participa entra com o código do e-mail e fica conectado",async({
     await page.route("**/api/v1/public/clubs/*/me/",m=>m.fulfill({contentType:"application/json",body:JSON.stringify(member)}));
     return r.fulfill({contentType:"application/json",body:JSON.stringify({authenticated:true,remembered:true})});});
   await page.goto("/clube/loja-jardim");
-  await page.getByRole("button",{name:"Entrar",exact:true}).click();
+  // Pelo cabeçalho: é a porta que quem já participa usa, sem rolar o cadastro.
+  await page.getByRole("button",{name:"Já participo, quero entrar"}).click();
   await page.getByRole("textbox",{name:"Seu e-mail"}).fill("cliente@example.invalid");
   await page.getByRole("button",{name:"Receber código de acesso"}).click();
   await expect(page.getByRole("heading",{name:"Digite o código do e-mail"})).toBeVisible();

@@ -129,10 +129,15 @@ export default function MemberClub(){
       </div>
       {me&&<button type="button" className={"clb-icon-btn"+(section==="profile"?" is-on":"")} aria-label="Meu perfil"
         onClick={()=>openSection("profile")}><UserRound size={20} aria-hidden="true"/></button>}
+      {/* A palavra visível é curta porque o espaço é de celular; o nome
+          acessível é completo, e distingue este botão do "Entrar" que envia
+          o formulário de código mais abaixo. */}
       {!me&&club&&(guestMode==="join"
-        ? <button type="button" className="clb-top-btn" onClick={()=>setGuestMode("login")}>Entrar</button>
+        ? <button type="button" className="clb-top-btn" aria-label="Já participo, quero entrar"
+            onClick={()=>setGuestMode("login")}>Entrar</button>
         : club.signup_available&&club.terms
-          ? <button type="button" className="clb-top-btn" onClick={()=>setGuestMode("join")}>Participar</button>
+          ? <button type="button" className="clb-top-btn" aria-label="Ainda não participo, quero participar"
+              onClick={()=>setGuestMode("join")}>Participar</button>
           : null)}
     </header>
 
