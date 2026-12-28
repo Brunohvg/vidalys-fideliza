@@ -84,15 +84,28 @@ class CounterPilotTests(TestCase):
         conferência creditava zero: o vendedor prometia no caixa o que o
         sistema não pagava.
         """
+        from apps.customers.services import attach_verified_contact
+        from apps.participants.phone import assign_phone
         with override_settings(FIDELIZA_ENVIRONMENT="homolog", FIDELIZA_PILOT_TENANTS=frozenset({str(self.tenant.id)})):
             self.activate()
+            # Criar a venda já com o participante é recusado (409). O caminho que
+            # escapa é o real do balcão: registra pelo celular e vincula depois.
             antes = (self.ana.consent_at - timedelta(days=1)).isoformat()
-            sale = self.sale(50000, reported_paid_at=antes).data["sale"]
-            self.assertEqual(sale["points_preview"], 0)
+            created = self.sale(50000, participant_id=None, reported_paid_at=antes,
+                                customer_phone="(31) 98888-7777")
+            self.assertEqual(created.status_code, 201, created.data)
+            sale_id = created.data["sale"]["id"]
+            assign_phone(self.ana, "31988887777")
+            attach_verified_contact(tenant_id=self.tenant.pk, participant_id=self.ana.pk,
+                                    email=self.ana.contact_email, proof_method="email_otp")
+            self.assertEqual(self.post("manual-sale-link", {"participant_id": str(self.ana.id)},
+                                       sale_id=sale_id).status_code, 200)
+
             listed = self.client.get(reverse("manual-sales", kwargs={"tenant_id": self.tenant.id})).json()
-            row = next(i for i in listed["items"] if i["id"] == sale["id"])
+            row = next(i for i in listed["items"] if i["id"] == sale_id)
+            self.assertEqual(row["points_preview"], 0)
             self.assertIn("compra anterior à entrada no clube: não gera pontos", row["alerts"])
-            out = self.approve(sale["id"]).data
+            out = self.approve(sale_id).data
             self.assertEqual(out["points"], 0)
             self.assertEqual(out["points_reason"], "before_join")
 
