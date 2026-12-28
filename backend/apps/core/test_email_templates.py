@@ -36,7 +36,13 @@ class TransactionalEmailTemplateTests(TestCase):
         self.assertIn("Vidalys Fideliza", html)
         self.assertIn("/email-assets/vidalys-fideliza-logo.png", html)
         self.assertIn('href="https://fideliza-homolog.optarys.com.br/', html)
-        self.assertIn("background:#087f79", html)
+        # Guarda da identidade: roxo #6A3DF0 e a paleta verde-azulada antiga
+        # fora. Ver brand/identidade-aprovada.md ("roxo em chamadas principais").
+        self.assertIn("background:#6A3DF0", html)
+        for antiga in ("#087f79", "#37d5bb", "#e8f9f4", "#10253e", "#f3f7f7"):
+            self.assertNotIn(antiga, html)
+        # Sem isto, Gmail e Outlook invertem a paleta clara no modo escuro.
+        self.assertIn('name="color-scheme"', html)
         self.assertIn("Confirmar acesso", plain)
 
     @override_settings(
