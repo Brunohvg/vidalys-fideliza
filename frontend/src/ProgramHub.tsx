@@ -186,7 +186,6 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   {tab==="ganhar"&&canEdit&&<ActivationSteps mode={mode} modeSaved={modeSaved} ruleSaved={Boolean(rule)}
     rewardsPublished={rewards.filter(r=>r.published).length} pilot={pilot}/>}
   {tab==="ganhar"&&<ProgramModePanel tenantId={tenantId} canEdit={canEdit} onMode={(m,saved)=>{setMode(m);setModeSaved(saved);}}/>}
-  {tab==="ganhar"&&mode==="points"&&<ClubTierPanel tenantId={tenantId} canEdit={canEdit}/>}
   {tab==="ganhar"&&canEdit&&mode==="points"&&(loading?<p className="vf-muted" role="status">Carregando a regra…</p>:<div className="vf-grid2 vf-club-tab">
    <section className="vf-card" aria-labelledby="vf-earn-title">
     <div className="vf-card-head"><div><h2 id="vf-earn-title" className="vf-h2">Quanto devolver ao cliente?</h2>
@@ -236,6 +235,8 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
      <p key={w.key} className="vf-note"><AlertTriangle size={16}/>{w.text}</p>)}
    </section>
   </div>)}
+  {tab==="ganhar"&&canEdit&&mode==="points"&&!loading&&
+   <ClubTierPanel tenantId={tenantId} canEdit={canEdit} basePointsPer100={examplePoints}/>}
 
   {tab==="ganhar"&&canEdit&&<CounterPilotCard tenantId={tenantId} role={role} refresh={refresh} onState={setPilot}/>}
   {tab==="usar"&&mode==="giftback"&&<section className="vf-card pm-usage" aria-labelledby="pm-usage-title">
