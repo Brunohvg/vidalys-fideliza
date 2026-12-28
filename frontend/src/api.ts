@@ -329,7 +329,7 @@ export type ManualSaleRecord = {
   created_at:string;reviewed_at:string|null;submitted_by_me:boolean;
   reviewed_by_me:boolean;review_mode:"self_review"|"another_operator"|null;
   review_note:string|null;
-  suggested_participant?:{id:string;display_name:string;phone_last4:string|null}|null;
+  suggested_participant?:{id:string;display_name:string;phone_last4:string|null;can_link?:boolean}|null;
   points_credited:false;cashback_credited:false;
   /* Piloto de pontos no balcão (opcionais para respostas antigas). */
   points_issued?:number|null;points_unlock_at?:string|null;

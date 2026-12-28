@@ -167,6 +167,9 @@
 .vs-avatar-alert{background:var(--vf-danger);color:var(--vf-surface)}
 .vs-avatar-site{background:var(--vf-canvas);color:var(--vf-muted);display:grid;place-items:center}
 .vs-channel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--vf-muted);white-space:nowrap}
+.vs-link-wait{display:inline-flex;align-items:center;gap:6px;max-width:280px;padding:6px 10px;border-radius:10px;
+ font-size:12.5px;font-weight:700;line-height:1.35;color:var(--vf-muted);background:var(--vf-canvas)}
+.vs-link-wait svg{flex:none;color:var(--vf-gold)}
 .vs-link{display:flex;gap:8px;flex-wrap:wrap}
 .vs-link select{min-height:44px;border-radius:10px;border:1px solid var(--vf-border);padding:0 10px;font:inherit;max-width:260px}
 .vs-head-wrap{flex-wrap:wrap;gap:12px}

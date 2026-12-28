@@ -4,6 +4,7 @@ import uuid
 from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -42,10 +43,12 @@ def suggested_participants(sales):
     if not digests:
         return {}
     tenant_ids = {s.tenant_id for s in sales}
+    # proven_contacts espelha a exigência de attach_verified_counter_sale: sem
+    # contato comprovado o vínculo é recusado, e o painel não deve oferecê-lo.
     found = ProgramParticipant.objects.filter(
         tenant_id__in=tenant_ids, phone_digest__in=digests,
         status=ProgramParticipant.Status.ACTIVE,
-    )
+    ).annotate(proven_contacts=Count("customer_profile__verified_contacts"))
     return {(p.tenant_id, p.phone_digest): p for p in found}
 
 
@@ -56,7 +59,8 @@ def present_sale(sale, *, viewer_id=None, suggestions=None, pilot=False, avg_tic
         match = suggestions.get((sale.tenant_id, sale.counter_phone_digest))
         if match:
             hint = {"id": str(match.id), "display_name": match.display_name,
-                    "phone_last4": match.phone_last4 or None}
+                    "phone_last4": match.phone_last4 or None,
+                    "can_link": bool(getattr(match, "proven_contacts", 0))}
     return {
         "suggested_participant": hint,
         "id": str(sale.id),
@@ -281,8 +285,13 @@ class ManualSaleLinkView(APIView):
                 tenant_id=tenant_id, sale_id=sale_id,
                 participant_id=participant_id, operator=request.user,
             )
-        except (ManualLinkBlocked, SaleRecord.DoesNotExist, ProgramParticipant.DoesNotExist):
-            return safe_reply({"detail": "Venda ou identidade ainda não pode ser vinculada."}, 409)
+        except ManualLinkBlocked as exc:
+            # O motivo exato é acionável para o lojista ("precisa confirmar um
+            # contato", "venda já vinculada"); colapsar tudo numa frase genérica
+            # deixa o balcão sem saber o que fazer.
+            return safe_reply({"detail": str(exc)}, 409)
+        except (SaleRecord.DoesNotExist, ProgramParticipant.DoesNotExist):
+            return safe_reply({"detail": "Venda ou participante não encontrado nesta loja."}, 409)
         return safe_reply({
             "sale": present_sale(sale, viewer_id=request.user.pk),
             "identity_status": "verified_contact_match",

@@ -3,14 +3,43 @@
 A feature flag fica OFF até a homologação manual. Nunca credita pontos e
 nunca transforma compradores importados em participantes sem autorização.
 """
+import logging
+
 from django.conf import settings
 from django.db import transaction
 from apps.tenants.models import Tenant
-from apps.customers.services import attach_verified_contact
+from apps.customers.services import IdentityConflict, attach_verified_contact
 
 from .email_proof import digest
 from .enrollment_models import EnrollmentEmailChallenge, EnrollmentSubmission
 from .models import ProgramParticipant
+
+logger = logging.getLogger(__name__)
+
+
+def _prove_email(tenant, participant_id, email) -> None:
+    """Comprova o e-mail de uma participação que JÁ existia antes da confirmação.
+
+    Sem isto o participante fica sem VerifiedCustomerContact e, mesmo tendo
+    confirmado o e-mail, nunca pode ser vinculado a uma venda de balcão, ligado
+    a um canal, receber cupom ou pontuar: todas essas rotinas exigem
+    `verified_contacts`. É idempotente — reconfirmar não duplica o contato.
+
+    Tolera IdentityConflict de propósito: a participação é anterior e não pode
+    ser desfeita por uma divergência de identidade descoberta agora.
+    """
+    try:
+        attach_verified_contact(
+            tenant_id=tenant.pk, participant_id=participant_id,
+            email=email, proof_method="email_otp",
+        )
+    except IdentityConflict:
+        # Mesmo e-mail comprovado sob outra identidade nesta loja: não dá para
+        # decidir aqui sem arriscar unir duas pessoas. A loja revisa manualmente.
+        logger.warning(
+            "contato nao comprovado na confirmacao: tenant=%s participante=%s",
+            tenant.pk, participant_id,
+        )
 
 
 def club_activates_on_email(tenant_id) -> bool:
@@ -62,9 +91,10 @@ def activate_verified_submission(submission_id) -> str:
         return "skipped:withdrawn"
     if submission.participant_id is not None:
         # Cadastro feito pela loja: participação já existia; o e-mail confirmado fecha o cadastro
-        # (sai de "Solicitações", que é só para exceções).
+        # (sai de "Solicitações", que é só para exceções) E comprova o contato.
         submission.status = EnrollmentSubmission.Status.MEMBER
         submission.save(update_fields=["status"])
+        _prove_email(tenant, submission.participant_id, submission.email)
         return "skipped:already_member"
     # Uma pessoa já inscrita neste mesmo tenant não vira outra por novo formulário.
     same = list(ProgramParticipant.objects.filter(
@@ -79,6 +109,7 @@ def activate_verified_submission(submission_id) -> str:
         submission.participant = same[0]
         submission.status = EnrollmentSubmission.Status.MEMBER
         submission.save(update_fields=["participant", "status"])
+        _prove_email(tenant, same[0].pk, submission.email)
         return "joined_existing"
     participant = ProgramParticipant.objects.create(
         tenant=tenant, external_customer_id=None,
@@ -93,6 +124,8 @@ def activate_verified_submission(submission_id) -> str:
     submission.save(update_fields=["participant", "status"])
     from .phone import copy_submission_phone
     copy_submission_phone(submission, participant)
+    # Participação recém-criada: um conflito aqui tem de desfazer tudo (atomic),
+    # e não virar um participante sem contato comprovado. Por isso não é _prove_email.
     attach_verified_contact(
         tenant_id=tenant.pk, participant_id=participant.pk,
         email=submission.email, proof_method="email_otp",
