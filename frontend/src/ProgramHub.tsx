@@ -4,6 +4,7 @@ import CounterPilotCard from "./CounterPilotCard";
 import ProgramModePanel from "./ProgramModePanel";
 import SiteInviteCard from "./SiteInviteCard";
 import StorefrontInvite from "./StorefrontInvite";
+import ClubTierPanel from "./ClubTierPanel";
 import {AlertTriangle,Check,Copy,ExternalLink,FlaskConical,Link2,Pencil,Plus,ShoppingBag,Smartphone,Trash2,X} from "lucide-react";
 import EnrollmentManagement from "./EnrollmentManagement";
 import LoyaltyTrialPanel from "./LoyaltyTrialPanel";
@@ -185,6 +186,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   {tab==="ganhar"&&canEdit&&<ActivationSteps mode={mode} modeSaved={modeSaved} ruleSaved={Boolean(rule)}
     rewardsPublished={rewards.filter(r=>r.published).length} pilot={pilot}/>}
   {tab==="ganhar"&&<ProgramModePanel tenantId={tenantId} canEdit={canEdit} onMode={(m,saved)=>{setMode(m);setModeSaved(saved);}}/>}
+  {tab==="ganhar"&&mode==="points"&&<ClubTierPanel tenantId={tenantId} canEdit={canEdit}/>}
   {tab==="ganhar"&&canEdit&&mode==="points"&&(loading?<p className="vf-muted" role="status">Carregando a regra…</p>:<div className="vf-grid2 vf-club-tab">
    <section className="vf-card" aria-labelledby="vf-earn-title">
     <div className="vf-card-head"><div><h2 id="vf-earn-title" className="vf-h2">Quanto devolver ao cliente?</h2>
