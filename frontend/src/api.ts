@@ -449,9 +449,11 @@ export type ProgramParticipant = {
   balance_status: "not_implemented" | "ledger_only";
 };
 
-export type ClubTier={id:string;name:string;minimum_spend_cents:number;multiplier_bps:number};
+export type ClubTier={id:string;name:string;minimum_spend_cents:number;multiplier_bps:number;
+  /** Participantes ativas que estão neste nível agora. */ members:number};
 export type ClubTierInput={name:string;minimum_spend_cents:number;multiplier_bps:number};
-export type ClubTierList={items:ClubTier[];max_tiers:number;has_entry_tier:boolean;grants_no_balance:true};
+export type ClubTierList={items:ClubTier[];max_tiers:number;has_entry_tier:boolean;
+  members_without_tier:number;active_members:number;grants_no_balance:true};
 
 export type CashbackWalletView = {
   mode: "ledger_read_only";

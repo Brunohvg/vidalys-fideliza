@@ -23,6 +23,7 @@ const STEPS = [10_000, 12_000, 15_000, 20_000, 30_000];
 
 const brl = (cents: number) =>
   (cents / 100).toLocaleString("pt-BR", {style: "currency", currency: "BRL"});
+const num = (value: number) => value.toLocaleString("pt-BR");
 const times = (bps: number) =>
   (bps / BASE_BPS).toLocaleString("pt-BR", {maximumFractionDigits: 2}) + "x";
 const toCents = (typed: string) => {
@@ -48,6 +49,7 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
   const [items, setItems] = useState<ClubTier[]>([]);
   const [maxTiers, setMaxTiers] = useState(6);
   const [hasEntry, setHasEntry] = useState(true);
+  const [outside, setOutside] = useState(0);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -62,10 +64,12 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
   };
 
   const absorb = useCallback(
-    (data: {items: ClubTier[]; max_tiers: number; has_entry_tier: boolean}) => {
+    (data: {items: ClubTier[]; max_tiers: number; has_entry_tier: boolean;
+            members_without_tier: number}) => {
       setItems(data.items);
       setMaxTiers(data.max_tiers);
       setHasEntry(data.has_entry_tier);
+      setOutside(data.members_without_tier);
     }, []);
 
   const load = useCallback(async () => {
@@ -149,9 +153,15 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
           <p className="ct-warn" role="status">
             <TriangleAlert size={15} aria-hidden="true"/>
             <span>
-              Nenhum nível começa em R$ 0, então quem gasta menos que{" "}
-              {brl(items[0].minimum_spend_cents)} fica sem nível e pontua na taxa
-              normal. Crie um nível de entrada se quiser todo mundo dentro.
+              {outside === 0
+                ? <>Nenhum nível começa em R$ 0, então quem gastar menos que{" "}
+                    {brl(items[0].minimum_spend_cents)} fica sem nível e pontua na
+                    taxa normal.</>
+                : <><b>{num(outside)} {outside === 1 ? "cliente está" : "clientes estão"} sem
+                    nível</b> porque {outside === 1 ? "gastou" : "gastaram"} menos que{" "}
+                    {brl(items[0].minimum_spend_cents)} em 12 meses. {outside === 1
+                      ? "Ela pontua" : "Elas pontuam"} na taxa normal.</>}
+              {" "}Crie um nível de entrada se quiser todo mundo dentro.
             </span>
           </p>
         )}
@@ -169,6 +179,10 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
                       {tier.minimum_spend_cents === 0
                         ? "nível de entrada · todo mundo começa aqui"
                         : `a partir de ${brl(tier.minimum_spend_cents)} em 12 meses`}
+                      {" · "}
+                      {tier.members === 0 ? "ninguém aqui hoje"
+                        : tier.members === 1 ? "1 cliente aqui hoje"
+                        : `${num(tier.members)} clientes aqui hoje`}
                     </span>
                   </div>
                   {basePointsPer100 > 0 && (
