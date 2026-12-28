@@ -8,7 +8,7 @@
    quem gasta pouco simplesmente fica sem nível. */
 import {useCallback, useEffect, useState} from "react";
 import {Plus, Trash2, TriangleAlert, X} from "lucide-react";
-import {api, type ClubTier} from "./api";
+import {merchantApi, type ClubTier} from "./api";
 import "./club-tiers.css";
 
 const BASE_BPS = 10_000;
@@ -43,7 +43,7 @@ export default function ClubTierPanel({tenantId, canEdit}: {tenantId: string; ca
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      absorb(await api.listClubTiers(tenantId));
+      absorb(await merchantApi.listClubTiers(tenantId));
       setError("");
     } catch {
       setError("Não foi possível carregar os níveis.");
@@ -60,7 +60,7 @@ export default function ClubTierPanel({tenantId, canEdit}: {tenantId: string; ca
     if (!draft.name.trim()) {setError("Dê um nome ao nível."); return;}
     setBusy(true); setError(""); setMessage("");
     try {
-      const data = await api.createClubTier(tenantId, {
+      const data = await merchantApi.createClubTier(tenantId, {
         name: draft.name.trim(), minimum_spend_cents: spend, multiplier_bps: draft.bps,
       });
       absorb(data);
@@ -76,7 +76,7 @@ export default function ClubTierPanel({tenantId, canEdit}: {tenantId: string; ca
   const remove = async (tier: ClubTier) => {
     setBusy(true); setError(""); setMessage("");
     try {
-      absorb(await api.deleteClubTier(tenantId, tier.id));
+      absorb(await merchantApi.deleteClubTier(tenantId, tier.id));
       setMessage(`Nível ${tier.name} removido.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível remover o nível.");
