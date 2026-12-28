@@ -200,6 +200,27 @@ services:
       - "traefik.http.routers.fideliza-homolog-http.service=fideliza-homolog"
       - "traefik.http.middlewares.fideliza-homolog-redirect.redirectscheme.scheme=https"
       - "traefik.http.middlewares.fideliza-homolog-redirect.redirectscheme.permanent=true"
+      # Dominio principal: fideliza.vidalys.com.br
+      #
+      # Routers proprios, e nao um Host() a mais na regra do homolog acima.
+      # As labels do homolog ficam intocadas, entao se estas aqui estiverem
+      # erradas o ambiente que ja esta no ar continua respondendo igual.
+      #
+      # Sem `www`: nao existe registro DNS para www.fideliza.vidalys.com.br,
+      # ele cai no curinga *.vidalys.com.br e aponta para outro servidor. Na
+      # mesma regra, o desafio HTTP-01 do www falharia e levaria junto o
+      # certificado do dominio principal, porque o Traefik pede um unico
+      # certificado para todos os hosts do router. Entra quando tiver
+      # registro A proprio.
+      - "traefik.http.routers.fideliza-vidalys-https.rule=Host(`fideliza.vidalys.com.br`)"
+      - "traefik.http.routers.fideliza-vidalys-https.entrypoints=https"
+      - "traefik.http.routers.fideliza-vidalys-https.tls=true"
+      - "traefik.http.routers.fideliza-vidalys-https.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.fideliza-vidalys-https.service=fideliza-homolog"
+      - "traefik.http.routers.fideliza-vidalys-http.rule=Host(`fideliza.vidalys.com.br`)"
+      - "traefik.http.routers.fideliza-vidalys-http.entrypoints=http"
+      - "traefik.http.routers.fideliza-vidalys-http.middlewares=fideliza-homolog-redirect"
+      - "traefik.http.routers.fideliza-vidalys-http.service=fideliza-homolog"
     mem_limit: 128m
     cpus: 0.10
     expose:
