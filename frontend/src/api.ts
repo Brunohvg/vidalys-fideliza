@@ -308,7 +308,9 @@ export type PointCampaignDraft = {
   starts_on:string|null;ends_on:string|null;
   window_days:number;inactive_days:number;near_points:number;multiplier:number;holdout_percent:number;
   status:"draft"|"scheduled"|"live"|"ended";published:boolean;published_at:string|null;
-  sending_enabled:false;points_credited:false;
+  sending_enabled:false;
+  /** Quantas pessoas JÁ receberam o bônus. Era fixo em false; hoje é contagem. */
+  points_credited:number;
   audience:CampaignAudience;
   result?:{reached:number;reached_returned:number;comparison:number;comparison_returned:number}|null;
 };
@@ -670,8 +672,14 @@ export const merchantApi = {
     postJson<{audience:CampaignAudience;saved:false}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/audience/",payload),
   publishPointCampaign:(tenantId:string,id:string,published:boolean)=>
-    postJson<{campaign:PointCampaignDraft;points_credited:false;messages_sent:false}>(
+    postJson<{campaign:PointCampaignDraft;messages_sent:false}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/publish/",{published}),
+  /** Paga o bônus. Separado de publicar de propósito: publicar mostra, creditar
+      mexe no ledger. Devolve quantos receberam e quantos ficaram sem orçamento. */
+  creditPointCampaign:(tenantId:string,id:string)=>
+    postJson<{campaign:PointCampaignDraft;messages_sent:false;
+      granted:number;points:number;skipped_budget:number;budget_left:number}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/credit/",{}),
   deletePointCampaignDraft:(tenantId:string,id:string)=>
     deleteJson<{deleted:true;id:string}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/"),
