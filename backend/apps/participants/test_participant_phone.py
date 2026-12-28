@@ -145,9 +145,10 @@ class ParticipantPhoneTests(TestCase):
         self.assertEqual(sale.status_code, 201)
         record = SaleRecord.objects.get(tenant=self.tenant, external_reference="VENDA-CEL-3")
         self._set_phone(self.bia, "31988887777")
-        link_url = reverse("manual-sale-link", kwargs={"tenant_id": self.tenant.id, "sale_id": record.pk})
+        link = lambda: self._post(self.client, "manual-sale-link", {"participant_id": str(self.bia.id)},
+                                  tenant_id=self.tenant.id, sale_id=record.pk)
 
-        blocked = self.client.post(link_url, {"participant_id": str(self.bia.id)}, format="json")
+        blocked = link()
         self.assertEqual(blocked.status_code, 409)
         # A recusa diz o que falta, em vez de uma frase genérica.
         self.assertIn("confirmar um contato", blocked.json()["detail"])
@@ -158,8 +159,7 @@ class ParticipantPhoneTests(TestCase):
         hint = next(i["suggested_participant"] for i in listed["items"]
                     if i["id"] == str(record.pk))
         self.assertIs(hint["can_link"], True)
-        self.assertEqual(self.client.post(link_url, {"participant_id": str(self.bia.id)},
-                                          format="json").status_code, 200)
+        self.assertEqual(link().status_code, 200)
         record.refresh_from_db()
         self.assertEqual(record.participant_id, self.bia.pk)
 
