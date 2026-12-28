@@ -5,6 +5,7 @@ import ProgramModePanel from "./ProgramModePanel";
 import SiteInviteCard from "./SiteInviteCard";
 import StorefrontInvite from "./StorefrontInvite";
 import ClubTierPanel from "./ClubTierPanel";
+import CampaignPanel from "./CampaignPanel";
 import {AlertTriangle,Check,Copy,ExternalLink,FlaskConical,Link2,Pencil,Plus,ShoppingBag,Smartphone,Trash2,X} from "lucide-react";
 import EnrollmentManagement from "./EnrollmentManagement";
 import LoyaltyTrialPanel from "./LoyaltyTrialPanel";
@@ -18,9 +19,9 @@ import "./program-hub.css";
    2. Como usar: faixas de troca com o preço do ponto fixo (1 ponto = R$ 0,01).
    3. Quem participa: link, página do cliente, regulamento e adesões.
    4. Testar: simulação sem publicar. Nada aqui credita pontos ou cria cupom. */
-export type ProgramArea="rewards"|"earning"|"participants"|"testing"|"storefront";
-type Tab="ganhar"|"usar"|"participar"|"vitrine"|"testar";
-const tabFor:Record<ProgramArea,Tab>={earning:"ganhar",rewards:"usar",participants:"participar",storefront:"vitrine",testing:"testar"};
+export type ProgramArea="rewards"|"earning"|"participants"|"testing"|"storefront"|"campaigns";
+type Tab="ganhar"|"usar"|"participar"|"campanhas"|"vitrine"|"testar";
+const tabFor:Record<ProgramArea,Tab>={earning:"ganhar",rewards:"usar",participants:"participar",campaigns:"campanhas",storefront:"vitrine",testing:"testar"};
 
 const PCTS=[1,2,3,5];
 const HOLDS:[number,string][]=[[0,"Na hora"],[7,"7 dias"],[15,"15 dias"],[30,"30 dias"]];
@@ -174,7 +175,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   </div>
   {canEdit&&<ClubFunnelBanner tenantId={tenantId}/>}
   <div className="vf-tabs" role="tablist" aria-label="Áreas do clube">
-   {([["ganhar","1. Como ganhar"],["usar","2. Como usar"],["participar","3. Quem participa"],["vitrine","Vitrine"],["testar","Testar"]] as [Tab,string][]).map(([key,label])=>
+   {([["ganhar","1. Como ganhar"],["usar","2. Como usar"],["participar","3. Quem participa"],["campanhas","Campanhas"],["vitrine","Vitrine"],["testar","Testar"]] as [Tab,string][]).map(([key,label])=>
     <button key={key} type="button" role="tab" aria-selected={tab===key} className={"vf-tab"+(tab===key?" is-on":"")}
      onClick={()=>{setTab(key);setError("");setMessage("");setConfirm(null);}}>{label}</button>)}
   </div>
@@ -307,6 +308,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
    <p className="vf-muted vf-small">Publicar mostra a faixa no Meu Clube. A troca por cupom só liga quando os pontos forem liberados para a loja.</p>
   </div>}
 
+  {tab==="campanhas"&&<CampaignPanel tenantId={tenantId} canEdit={canEdit}/>}
   {tab==="participar"&&<div className="vf-club-tab">
    {platform==="nuvemshop"&&canEdit&&<SiteInviteCard tenantId={tenantId} joinUrl={joinUrl}/>}
    <div className="vf-grid3">
