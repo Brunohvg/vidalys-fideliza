@@ -182,20 +182,27 @@ def _member_vip_snapshot(tenant, participant):
     from apps.sales.club_tiers import ladder
     data = ladder(tenant.pk, participant.pk)
     tiers = data["tiers"]
-    # Sem faixa de entrada em zero não há escada para mostrar.
-    if not tiers or tiers[0]["minimum_spend_cents"] != 0:
+    if not tiers:
         return empty
     spent = data["spent_cents"]
-    current_index = max(i for i, tier in enumerate(tiers) if tier["minimum_spend_cents"] <= spent)
-    current = tiers[current_index]
-    next_tier = tiers[current_index + 1] if current_index + 1 < len(tiers) else None
+    # Exigíamos faixa de entrada em zero para mostrar qualquer coisa. Com uma
+    # loja que criou só "Ouro a partir de R$ 500", o balcão já dava 1,5x a quem
+    # passou dos R$ 500 e o Meu Clube não contava nada — nem para quem já era
+    # Ouro. O nível que a cliente TEM não depende de existir degrau em zero;
+    # só a barra de progresso precisa de uma base, e sem faixa de entrada a
+    # base é o zero natural.
+    reached = [i for i, tier in enumerate(tiers) if tier["minimum_spend_cents"] <= spent]
+    current = tiers[max(reached)] if reached else None
+    following = max(reached) + 1 if reached else 0
+    next_tier = tiers[following] if following < len(tiers) else None
+    base = current["minimum_spend_cents"] if current else 0
     if next_tier:
-        gap = next_tier["minimum_spend_cents"] - current["minimum_spend_cents"]
-        percent = min(100, max(0, (spent - current["minimum_spend_cents"]) * 100 // gap))
+        gap = next_tier["minimum_spend_cents"] - base
+        percent = min(100, max(0, (spent - base) * 100 // gap)) if gap > 0 else 100
     else:
         percent = 100
     return {
-        "vip_level": current["name"],
+        "vip_level": current["name"] if current else None,
         "vip_next_level": next_tier["name"] if next_tier else None,
         "vip_progress_percent": percent,
     }
