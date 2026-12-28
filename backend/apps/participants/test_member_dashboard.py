@@ -80,6 +80,37 @@ class ClubReadOnlyDashboardTests(TestCase):
         # Faixas sao por loja: outra loja nao herda nivel nem gasto.
         self.assertIsNone(_member_vip_snapshot(self.other, self.participant)["vip_level"])
 
+    def test_level_without_entry_tier_still_appears_for_who_reached_it(self):
+        """Loja que criou só "Ouro a partir de R$ 500" não some do Meu Clube.
+
+        Exigíamos faixa de entrada em zero para mostrar qualquer coisa. O
+        balcão já dava o multiplicador a quem passou do mínimo, e a cliente
+        não via nível nenhum — nem sabia que era Ouro.
+        """
+        ClubTier.objects.create(
+            tenant=self.tenant, name="Ouro", minimum_spend_cents=50000,
+            multiplier_bps=15000, updated_by=self.owner,
+        )
+        # Ainda não alcançou: sem nível, mas com o caminho até ele.
+        self._sale(25000, days_ago=1)
+        on_the_way = _member_vip_snapshot(self.tenant, self.participant)
+        self.assertIsNone(on_the_way["vip_level"])
+        self.assertEqual(on_the_way["vip_next_level"], "Ouro")
+        self.assertEqual(on_the_way["vip_progress_percent"], 50)
+
+        # Alcançou: o nível aparece, mesmo sem degrau em zero.
+        self._sale(30000, days_ago=1)
+        reached = _member_vip_snapshot(self.tenant, self.participant)
+        self.assertEqual(reached["vip_level"], "Ouro")
+        self.assertIsNone(reached["vip_next_level"])
+        self.assertEqual(reached["vip_progress_percent"], 100)
+
+    def test_no_tier_at_all_shows_nothing(self):
+        """Sem faixa cadastrada não há nível nem promessa de nível."""
+        self.assertEqual(_member_vip_snapshot(self.tenant, self.participant), {
+            "vip_level": None, "vip_next_level": None, "vip_progress_percent": None,
+        })
+
     def _sale(self, cents, *, days_ago):
         when = timezone.now() - timedelta(days=days_ago)
         self._seq = getattr(self, "_seq", 0) + 1
