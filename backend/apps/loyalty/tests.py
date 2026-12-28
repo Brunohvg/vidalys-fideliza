@@ -15,13 +15,13 @@ from apps.customers.models import CustomerProfile
 from apps.participants.models import ProgramParticipant
 from apps.points.models import PointEvent, PointLot
 from apps.points.services import lot_balances, wallet_balances as point_balances
-from apps.sales.models import DiscountRewardDraft, SaleRecord
+from apps.sales.models import ClubTier, DiscountRewardDraft, SaleRecord
 from apps.tenants.models import Tenant
 from apps.wallets.models import CashbackEvent, CashbackWallet
 from apps.wallets.services import origin_balances, wallet_balances as cashback_balances
 
 from .models import (
-    FinancialEvidence, LoyaltyGrant, LoyaltyRecovery, LoyaltyRule, LoyaltyTier,
+    FinancialEvidence, LoyaltyGrant, LoyaltyRecovery, LoyaltyRule,
     LoyaltyVoucher, MemberTierSnapshot, VoucherPointAllocation, LoyaltyEngagement,
 )
 from .services import (
@@ -80,11 +80,13 @@ class LoyaltyFinancialTests(TestCase):
             minimum_margin_bps=1000, budget_cents=100000,
             second_purchase_window_days=15, second_purchase_multiplier_bps=20000,
         )
-        self.bronze = LoyaltyTier.objects.create(
-            rule=self.rule, name="Bronze", minimum_spend_cents=0, multiplier_bps=10000,
+        self.bronze = ClubTier.objects.create(
+            tenant=self.tenant, name="Bronze", minimum_spend_cents=0, multiplier_bps=10000,
+            updated_by=self.owner,
         )
-        self.gold = LoyaltyTier.objects.create(
-            rule=self.rule, name="Ouro", minimum_spend_cents=15000, multiplier_bps=15000,
+        self.gold = ClubTier.objects.create(
+            tenant=self.tenant, name="Ouro", minimum_spend_cents=15000, multiplier_bps=15000,
+            updated_by=self.owner,
         )
         self.costs = OrderCosts(
             lines=((self.cost.pk, 1),),

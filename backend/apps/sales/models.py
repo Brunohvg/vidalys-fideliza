@@ -417,13 +417,18 @@ class OnlineCoupon(models.Model):
         ]
 
 class ClubTier(models.Model):
-    """Nível VIP do clube: quem gasta mais ganha pontos a uma taxa maior.
+    """Nível VIP da loja. Definição ÚNICA, usada pelos dois caminhos de crédito.
 
-    Existe um LoyaltyTier em apps.loyalty, do motor antigo, que calcula nível
-    a partir de LoyaltyGrant. O clube não grava LoyaltyGrant — ele grava
-    SaleRecord — então aquele nível nunca se move para venda de balcão. Este
-    aqui é o nível do motor que está no ar, calculado do histórico que o clube
-    realmente produz.
+    Existia um LoyaltyTier em apps.loyalty, preso a uma LoyaltyRule e alimentado
+    por LoyaltyGrant. O caminho que roda hoje grava SaleRecord, nunca
+    LoyaltyGrant, então aquele nível jamais se movia — e quando o caminho com
+    prova de PSP fosse ligado, as duas definições discordariam sobre o nível da
+    mesma cliente. Dois lugares para responder "que nível ela tem?" é um bug
+    esperando a data.
+
+    Este modelo é a resposta única. Fica em apps.sales porque a dependência
+    entre os apps já corre nesse sentido (loyalty importa sales, não o
+    contrário), e porque é aqui que vive o histórico de gasto.
 
     O multiplicador entra ANTES do teto por venda: o teto continua sendo a
     última palavra, e nível nenhum fura orçamento.

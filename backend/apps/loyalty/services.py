@@ -22,14 +22,14 @@ from apps.points.models import PointEvent, PointLot, PointWallet
 from apps.points.services import (
     create_pending_lot, lot_balances, transition_points, wallet_balances as point_wallet_balances,
 )
-from apps.sales.models import DiscountRewardDraft, SaleRecord
+from apps.sales.models import ClubTier, DiscountRewardDraft, SaleRecord
 from apps.tenants.models import Tenant
 from apps.wallets.models import CashbackEvent, CashbackWallet
 from apps.wallets.services import (append_cashback_event, origin_balances, wallet_balances as cashback_wallet_balances)
 
 from .models import (
     FinancialEvidence, LoyaltyEngagement, LoyaltyGrant, LoyaltyRecovery, LoyaltyRule,
-    LoyaltyTier, LoyaltyVoucher, MemberTierSnapshot, VoucherPointAllocation, VoucherCashbackAllocation,
+    LoyaltyVoucher, MemberTierSnapshot, VoucherPointAllocation, VoucherCashbackAllocation,
 )
 
 SAFE_RECEIPT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,99}$")
@@ -116,10 +116,15 @@ def _rule(tenant):
 
 
 def choose_tier(*, rule, rolling_spend_cents):
-    """Determina nível SEM depender da Nuvemshop ou alterar saldo."""
+    """Determina nível SEM depender da Nuvemshop ou alterar saldo.
+
+    As faixas vêm de ClubTier, a definição única da loja: o mesmo nível que o
+    balcão aplica. Antes cada caminho tinha a sua, e os dois discordariam
+    sobre a mesma cliente no dia em que este aqui fosse ligado.
+    """
     if not _integer(rolling_spend_cents, maximum=1_000_000_000_000):
         raise ValueError("Histórico inválido.")
-    tiers = list(LoyaltyTier.objects.filter(rule=rule).order_by("minimum_spend_cents"))
+    tiers = list(ClubTier.objects.filter(tenant_id=rule.tenant_id).order_by("minimum_spend_cents"))
     if not tiers or tiers[0].minimum_spend_cents != 0:
         raise LoyaltyBlocked("Configure o primeiro nível VIP com mínimo zero.")
     return next(
@@ -132,8 +137,8 @@ def calculate_reward(*, rule, eligible_cents, tier, prior_count=0, days_since_fi
     """Apenas inteiros; sem emissão ou aprovação automática."""
     if not _integer(eligible_cents, minimum=1) or not _integer(prior_count, maximum=100_000):
         raise ValueError("Valor ou histórico inválido.")
-    if tier.rule_id != rule.pk:
-        raise LoyaltyBlocked("Nível VIP pertence a outra regra.")
+    if tier.tenant_id != rule.tenant_id:
+        raise LoyaltyBlocked("Nível VIP pertence a outra loja.")
     second = (
         prior_count == 1 and days_since_first is not None
         and 0 <= days_since_first <= rule.second_purchase_window_days

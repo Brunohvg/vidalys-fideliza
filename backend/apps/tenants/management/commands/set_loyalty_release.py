@@ -15,7 +15,8 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from apps.costs.catalog_gate import verify_active_catalog_costs, CatalogCostCoverageBlocked
-from apps.loyalty.models import LoyaltyRule, LoyaltyTier
+from apps.loyalty.models import LoyaltyRule
+from apps.sales.models import ClubTier
 from apps.nuvemshop.models import NuvemshopInstallation, NuvemshopCouponIntent
 from apps.nuvemshop.order_readonly import read_orders_page, OrderReadError
 from apps.nuvemshop.scopes import parse_scopes
@@ -62,7 +63,7 @@ def check_rule_and_costs(tenant):
     rule=LoyaltyRule.objects.filter(tenant=tenant,enabled=True).first()
     if (rule is None or rule.budget_cents <= 0
             or not 0 <= rule.minimum_margin_bps <= 10000
-            or not LoyaltyTier.objects.filter(rule=rule,minimum_spend_cents=0).exists()):
+            or not ClubTier.objects.filter(tenant=tenant,minimum_spend_cents=0).exists()):
         raise CommandError("Sem regra, nível inicial ou orçamento do programa")
 
 
