@@ -12,7 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.tenants.models import Tenant
-from .club_tiers import BASE_BPS, ladder
+from .club_tiers import BASE_BPS, ladder, membership_counts
 from .models import ClubTier
 from .views import safe_reply, staff_member
 
@@ -55,12 +55,21 @@ def _present(tier):
 
 def _list_payload(tenant_id):
     data = ladder(tenant_id)
+    # Quantas clientes caem em cada nível. Sem isto o lojista cria um nível de
+    # R$ 5.000 sem saber que ninguém chega lá.
+    counts = membership_counts(tenant_id)
+    items = [
+        {**tier, "members": counts["by_tier"].get(tier["id"], 0)}
+        for tier in data["tiers"]
+    ]
     return {
-        "items": data["tiers"],
+        "items": items,
         "max_tiers": MAX_TIERS,
         # Sem faixa de entrada em zero, quem gasta pouco fica sem nível: a
         # tela avisa em vez de deixar o lojista descobrir pelo silêncio.
-        "has_entry_tier": bool(data["tiers"]) and data["tiers"][0]["minimum_spend_cents"] == 0,
+        "has_entry_tier": bool(items) and items[0]["minimum_spend_cents"] == 0,
+        "members_without_tier": counts["without_tier"],
+        "active_members": counts["active"],
         "grants_no_balance": True,
     }
 

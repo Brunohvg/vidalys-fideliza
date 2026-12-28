@@ -76,3 +76,50 @@ def ladder(tenant_id, participant_id=None):
             if following else None
         ),
     }
+
+
+def membership_counts(tenant_id, *, as_of=None):
+    """Quantas participantes ativas caem em cada nível, e quantas ficam fora.
+
+    Criar um nível de R$ 5.000 sem saber que ninguém chega lá é decidir no
+    escuro, então a tela de níveis precisa deste número. O custo é UMA
+    agregação agrupada sobre as vendas da janela mais uma contagem de
+    participantes: nada de uma consulta por cliente.
+
+    Quem não tem venda na janela não aparece na agregação e entra com gasto
+    zero, que é o valor certo para ela.
+    """
+    from apps.participants.models import ProgramParticipant
+    from .campaign_engine import COUNTED
+
+    tiers = list(ClubTier.objects.filter(tenant_id=tenant_id))
+    active = ProgramParticipant.objects.filter(
+        tenant_id=tenant_id, status=ProgramParticipant.Status.ACTIVE,
+    )
+    total = active.count()
+    if not tiers:
+        return {"by_tier": {}, "without_tier": total, "active": total}
+
+    as_of = as_of or timezone.now()
+    since = as_of - timedelta(days=WINDOW_DAYS)
+    spent_by_participant = {
+        row["participant_id"]: int(row["total"] or 0)
+        for row in SaleRecord.objects
+        .filter(tenant_id=tenant_id, participant_id__in=active.values("pk"))
+        .filter(COUNTED)
+        .annotate(at=Coalesce("reported_paid_at", "created_at"))
+        .filter(at__gte=since, at__lte=as_of)
+        .values("participant_id")
+        .annotate(total=Sum("eligible_amount_cents"))
+    }
+
+    counts = {str(tier.id): 0 for tier in tiers}
+    without = 0
+    for participant_id in active.values_list("pk", flat=True):
+        spent = spent_by_participant.get(participant_id, 0)
+        reached = [tier for tier in tiers if tier.minimum_spend_cents <= spent]
+        if reached:
+            counts[str(max(reached, key=lambda t: t.minimum_spend_cents).id)] += 1
+        else:
+            without += 1
+    return {"by_tier": counts, "without_tier": without, "active": total}

@@ -3,13 +3,17 @@
 O motor de nível existia sem porta de entrada. Estes testes cobrem a porta:
 quem pode abrir, o que ela aceita e o que ela recusa.
 """
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.participants.models import ProgramParticipant
 from apps.tenants.models import Tenant, TenantMembership
-from .models import ClubTier
+from .models import ClubTier, SaleRecord
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
@@ -50,6 +54,27 @@ class ClubTierViewTests(TestCase):
 
     def _tier(self, name, minimum, bps=10_000):
         return {"name": name, "minimum_spend_cents": minimum, "multiplier_bps": bps}
+
+    def _member(self, name, spent_cents, *, days_ago=10):
+        """Participante ativa com uma venda que conta, dentro da janela."""
+        person = ProgramParticipant.objects.create(
+            tenant=self.tenant, display_name=name,
+            contact_email=f"{name.lower()}@example.invalid",
+            status=ProgramParticipant.Status.ACTIVE,
+            consent_at=timezone.now() - timedelta(days=90),
+            consent_channel=ProgramParticipant.ConsentChannel.CUSTOMER_PORTAL,
+            terms_version="v1",
+        )
+        if spent_cents:
+            self._seq = getattr(self, "_seq", 0) + 1
+            SaleRecord.objects.create(
+                tenant=self.tenant, participant=person, channel="counter",
+                external_reference=f"FAIXA-QA-{self._seq:03d}",
+                eligible_amount_cents=spent_cents, reported_total_cents=spent_cents,
+                order_status="paid", reported_paid_at=timezone.now() - timedelta(days=days_ago),
+                state=SaleRecord.State.VERIFIED_MANUAL,
+            )
+        return person
 
     # ---------- caminho feliz ----------
 
@@ -119,3 +144,36 @@ class ClubTierViewTests(TestCase):
         )
         self.assertEqual(response.status_code, 404)
         self.assertTrue(ClubTier.objects.filter(pk=tier_id).exists())
+
+    def test_panel_shows_how_many_clients_are_in_each_tier(self):
+        """Criar um nível de R$ 5.000 sem saber que ninguém chega lá é decidir
+        no escuro. A listagem conta as participantes ativas por nível."""
+        self._member("Ana", 0)            # sem venda: gasto zero
+        self._member("Bia", 30_000)
+        self._member("Cris", 120_000)
+        self._post(self._tier("Base", 0))
+        self._post(self._tier("Prata", 50_000))
+        body = self._post(self._tier("Ouro", 100_000)).json()
+
+        by_name = {tier["name"]: tier["members"] for tier in body["items"]}
+        self.assertEqual(by_name, {"Base": 2, "Prata": 0, "Ouro": 1})
+        self.assertEqual(body["members_without_tier"], 0)
+        self.assertEqual(body["active_members"], 3)
+
+    def test_counts_who_is_left_out_when_there_is_no_entry_tier(self):
+        """Sem degrau em zero o painel precisa dizer quantas ficaram de fora."""
+        self._member("Ana", 0)
+        self._member("Bia", 30_000)
+        self._member("Cris", 120_000)
+        body = self._post(self._tier("Ouro", 100_000)).json()
+
+        self.assertEqual(body["items"][0]["members"], 1)
+        self.assertEqual(body["members_without_tier"], 2)
+        self.assertFalse(body["has_entry_tier"])
+
+    def test_sale_outside_the_window_does_not_hold_a_tier(self):
+        """A janela é de 365 dias: gasto velho não sustenta o nível."""
+        self._member("Ana", 120_000, days_ago=400)
+        body = self._post(self._tier("Ouro", 100_000)).json()
+        self.assertEqual(body["items"][0]["members"], 0)
+        self.assertEqual(body["members_without_tier"], 1)
