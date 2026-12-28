@@ -22,6 +22,13 @@
 .clb-icon-btn{width:46px;height:46px;border-radius:999px;display:grid;place-items:center;border:1px solid var(--vf-border);background:var(--vf-surface);
  color:var(--vf-purple-900);cursor:pointer}
 .clb-icon-btn:hover{background:var(--clb-soft)}
+/* Entrada para quem já participa. Fica no cabeçalho, grudado no topo, porque
+   antes a única porta era o cartão no fim do formulário de cadastro - e quem
+   já é do clube não lê formulário de cadastro, procura "entrar" no alto. */
+.clb-top-btn{flex:none;min-height:44px;padding:0 16px;border-radius:999px;cursor:pointer;
+ border:1px solid var(--clb-brand);background:var(--vf-surface);color:var(--clb-soft-ink);
+ font-size:14px;font-weight:800;white-space:nowrap}
+.clb-top-btn:hover{background:var(--clb-soft)}
 .clb-account{position:relative}
 .clb-menu{position:absolute;right:0;top:calc(100% + 8px);width:min(280px,calc(100vw - 32px));padding:8px;border-radius:18px;background:var(--vf-surface);
  border:1px solid var(--vf-border);box-shadow:var(--vf-glow);display:flex;flex-direction:column;gap:4px;animation:clb-rise .2s ease both}
@@ -95,7 +102,8 @@
 .clb-details p{margin:0;padding:0 14px 14px;font-size:14px;line-height:1.6;color:var(--vf-ink-soft);white-space:pre-line}
 .clb-hint{font-size:12.5px;color:var(--vf-muted);text-align:center;margin:0}
 .clb-error{margin:0;padding:10px 12px;border-radius:12px;background:color-mix(in srgb,var(--vf-danger) 9%,var(--vf-surface));color:var(--vf-danger);font-size:14px;font-weight:700}
-.clb-switch{flex-direction:row;align-items:center;gap:12px}
+.clb-switch{flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}
+.clb-switch .clb-btn{flex:0 0 auto;min-height:44px}
 .clb-switch>div{flex:1 1 180px;min-width:0;display:flex;flex-direction:column;gap:2px}
 .clb-switch span{font-size:13.5px;color:var(--vf-muted)}
 
@@ -292,4 +300,16 @@
 @media(max-width:560px){.clb-ticket-empty{grid-template-columns:auto minmax(0,1fr)}.clb-ticket-empty>.clb-btn{grid-column:1/-1;justify-self:stretch}}
 @media(prefers-reduced-motion:reduce){
  .clb-shell *{animation:none !important;transition:none !important}
+}
+
+/* Celular estreito: o cabeçalho é o aperto real - avatar, nome do clube, nome
+   da loja e o botão de entrar na mesma linha de 390px. O nome da loja sai
+   primeiro, porque ele já aparece no corpo da página. */
+@media(max-width:430px){
+ .clb-top{gap:9px;padding:12px 14px}
+ .clb-top-text span{display:none}
+ .clb-top-text strong{font-size:15px}
+ .clb-top-btn{padding:0 13px;font-size:13.5px}
+ .clb-switch>div{flex-basis:100%}
+ .clb-switch .clb-btn{width:100%;justify-content:center}
 }

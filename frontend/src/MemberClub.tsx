@@ -113,6 +113,10 @@ export default function MemberClub(){
     "--clb-accent":accent, "--clb-accent-ink":readableForeground(accent),
   } as CSSProperties;
   const program = club?.branding.program_name || (club ? "Clube "+club.store_name : "Meu Clube");
+  /* Quem já participa chegava numa tela de cadastro e só achava a entrada
+     rolando o formulário inteiro. O modo vive aqui para o cabeçalho alcançar. */
+  const [guestMode,setGuestMode] = useState<Mode>(
+    window.location.hash.includes("entrar") ? "login" : "join");
   useEffect(()=>{if(club) setupClubApp(slug,brand);},[club,slug,brand]);
   const support = club?.branding.support_email || "";
 
@@ -125,12 +129,18 @@ export default function MemberClub(){
       </div>
       {me&&<button type="button" className={"clb-icon-btn"+(section==="profile"?" is-on":"")} aria-label="Meu perfil"
         onClick={()=>openSection("profile")}><UserRound size={20} aria-hidden="true"/></button>}
+      {!me&&club&&(guestMode==="join"
+        ? <button type="button" className="clb-top-btn" onClick={()=>setGuestMode("login")}>Entrar</button>
+        : club.signup_available&&club.terms
+          ? <button type="button" className="clb-top-btn" onClick={()=>setGuestMode("join")}>Participar</button>
+          : null)}
     </header>
 
     <main className="clb-main" id="conteudo">
       {loading&&<div className="clb-card clb-state" role="status"><span className="clb-spinner" aria-hidden="true"/>Carregando o clube…</div>}
       {error&&<div className="clb-alert is-danger" role="alert"><TriangleAlert size={20} aria-hidden="true"/><span>{error}</span></div>}
       {!loading&&club&&!me&&<Guest slug={slug} club={club} token={token} ready={ready}
+        mode={club.signup_available&&club.terms?guestMode:"login"} onMode={setGuestMode}
         onEntered={account=>{setToken("");setMe(account);openSection("home");}}/>}
       {!loading&&club&&me&&<Member slug={slug} club={club} me={me} section={section} onOpen={openSection}
         onLogout={()=>void logout()} onChange={next=>setMe(next)}/>}
@@ -150,10 +160,9 @@ export default function MemberClub(){
 
 /* ---------- Cliente que ainda não entrou ---------- */
 
-function Guest({slug,club,token,ready,onEntered}:{slug:string;club:MemberClubPublic;token:string;ready:boolean;
-  onEntered:(me:MemberClubPrivate)=>void}){
-  const initialMode:Mode = window.location.hash.includes("entrar") || !club.signup_available ? "login" : "join";
-  const [mode,setMode] = useState<Mode>(initialMode);
+function Guest({slug,club,token,ready,mode,onMode,onEntered}:{slug:string;club:MemberClubPublic;token:string;ready:boolean;
+  mode:Mode;onMode:(next:Mode)=>void;onEntered:(me:MemberClubPrivate)=>void}){
+  const setMode = onMode;
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [joined,setJoined] = useState(false);
