@@ -336,3 +336,46 @@ class OrderPreviewApiTests(TestCase):
             result = self.client.get(self.url(), secure=True)
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["review_status"], "customer_not_verified")
+
+
+class EligibleAmountTests(SimpleTestCase):
+    """Base de pontuação do pedido do site: mercadoria, não frete.
+
+    Descoberto num pedido real: R$ 252,00 de mercadoria + R$ 13,98 de frete
+    creditaram 531 pontos a 2% (2% de 265,98) em vez de 504 (2% de 252,00).
+    A loja pagava fidelidade sobre dinheiro que só atravessa o caixa a
+    caminho da transportadora.
+    """
+
+    def test_freight_comes_out_of_the_points_base(self):
+        summary = summarize_order(
+            order(total="265.98", shipping_cost_customer="13.98"), order_id=87412,
+        )
+        self.assertEqual(summary["reported_total_cents"], 26598)   # conciliação usa o total
+        self.assertEqual(summary["eligible_amount_cents"], 25200)  # pontos, só a mercadoria
+
+    def test_low_ticket_with_heavy_freight(self):
+        """Onde a distorção doía mais: o frete quase dobrava a base."""
+        summary = summarize_order(
+            order(total="55.00", shipping_cost_customer="25.00"), order_id=87412,
+        )
+        self.assertEqual(summary["eligible_amount_cents"], 3000)
+
+    def test_without_freight_the_total_is_the_base(self):
+        """Retirada na loja, pedido antigo ou campo ilegível: nada muda."""
+        for extra in ({}, {"shipping_cost_customer": None},
+                      {"shipping_cost_customer": ""},
+                      {"shipping_cost_customer": "abc"},
+                      {"shipping_cost_customer": "-5.00"},
+                      {"shipping_cost_customer": "999.00"}):   # maior que o total
+            with self.subTest(extra=extra):
+                summary = summarize_order(order(total="120.90", **extra), order_id=87412)
+                self.assertEqual(summary["eligible_amount_cents"], 12090)
+
+    def test_buyer_name_reaches_the_panel_only_when_verified(self):
+        """Sem o nome, o painel dizia "cliente do clube" num pedido que creditou."""
+        with_name = summarize_order(order(), order_id=87412,
+                                    participant_verified=True, participant_name="Joana Teste")
+        self.assertEqual(with_name["participant_name"], "Joana Teste")
+        anonymous = summarize_order(order(), order_id=87412)
+        self.assertEqual(anonymous["participant_name"], "")

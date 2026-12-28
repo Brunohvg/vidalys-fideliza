@@ -549,7 +549,7 @@ export type PaidOrderInspection = {
   reported_customer_paid_cents:number|null;
   reported_payment_differs_from_total:boolean|null;
   reported_paid_amount_is_not_psp_proof:true;
-  participant_verified:boolean;club_units?:number;
+  participant_verified:boolean;participant_name?:string;club_units?:number;
   review_status:"blocked_cancelled"|"blocked_refund"|"blocked_chargeback"|"not_paid"|
     "payment_date_missing"|"customer_not_verified"|
     "manual_payment_review"|"reported_paid_amount_review"|
