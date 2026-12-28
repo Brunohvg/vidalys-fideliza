@@ -629,7 +629,7 @@ def _grant_site(tenant, participant, total_cents, ref, order_id):
         return "no_rule"
     hold_days, validity_days, rule_version = terms
     from .policy import effective_budget
-    points, _ = points_for(tenant.pk, total_cents)
+    points, _ = points_for(tenant.pk, total_cents, participant_id=participant.pk)
     left = effective_budget(pilot) - issued_points(tenant.pk)
     points = min(points, max(left, 0))
     if points <= 0:

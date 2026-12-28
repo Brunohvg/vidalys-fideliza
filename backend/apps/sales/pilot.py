@@ -100,8 +100,13 @@ def _terms(tenant_id):
     return (rule.hold_days, rule.validity_days, f"{RULE_PREFIX}{rule.version}") if rule else None
 
 
-def points_for(tenant_id, amount_cents):
-    """Unidades a creditar (pontos, ou centavos no giftback), já com o teto do piloto. (valor, limitado?)"""
+def points_for(tenant_id, amount_cents, *, participant_id=None):
+    """Unidades a creditar (pontos, ou centavos no giftback), já com o teto do piloto. (valor, limitado?)
+
+    Com participant_id, aplica o multiplicador do nível VIP antes do teto: o
+    teto por venda continua sendo a última palavra, então nível nenhum fura o
+    orçamento da loja.
+    """
     if amount_cents <= 0:
         return 0, False
     gift = program_mode(tenant_id)
@@ -112,6 +117,11 @@ def points_for(tenant_id, amount_cents):
         if rule is None:
             return 0, False
         raw = amount_cents * rule.points // rule.per_cents
+    if participant_id is not None:
+        from .club_tiers import BASE_BPS, multiplier_bps
+        bps = multiplier_bps(tenant_id, participant_id)
+        if bps != BASE_BPS:
+            raw = raw * bps // BASE_BPS
     from .policy import effective_per_sale
     pilot = CounterPilot.objects.filter(tenant_id=tenant_id).first()
     cap = effective_per_sale(pilot) if pilot else raw
@@ -382,7 +392,7 @@ def grant_for_review(sale, reviewer):
     redemption = getattr(sale, "counter_redemption", None)
     discount = redemption.discount_cents if redemption and redemption.state != CounterRedemption.State.CANCELLED else 0
     base = sale.eligible_amount_cents - discount
-    points, _capped = points_for(sale.tenant_id, base)
+    points, _capped = points_for(sale.tenant_id, base, participant_id=participant.pk)
     if points <= 0:
         return 0, "zero"
     from .policy import effective_budget

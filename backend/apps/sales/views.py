@@ -90,7 +90,8 @@ def pilot_view(sale, viewer_id, avg_ticket):
     redemption = getattr(sale, "counter_redemption", None)
     discount = redemption.discount_cents if redemption and redemption.state != "cancelled" else 0
     lot = sale_lot(sale) if sale.state == SaleRecord.State.VERIFIED_MANUAL else None
-    preview, capped = points_for(sale.tenant_id, sale.eligible_amount_cents - discount)
+    preview, capped = points_for(sale.tenant_id, sale.eligible_amount_cents - discount,
+                                 participant_id=sale.participant_id)
     if sale.participant_id and predates_membership(sale, sale.participant):
         # A conferência vai recusar o crédito: a prévia não pode prometer pontos.
         preview, capped = 0, False
