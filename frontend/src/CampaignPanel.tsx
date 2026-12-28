@@ -342,7 +342,9 @@ export default function CampaignPanel({tenantId, canEdit}: {tenantId: string; ca
                     <p className="vf-muted vf-small">
                       {c.status !== "live"
                         ? "Só campanha no ar pode pagar. Publique e espere a data de início."
-                        : "Todo mundo do público já recebeu."}
+                        : c.audience.reached === 0
+                          ? "Ninguém se encaixa nesse público agora. Nada a pagar — e isso pode mudar conforme as clientes compram."
+                          : "Todo mundo do público já recebeu."}
                     </p>
                   )}
 
