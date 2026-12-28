@@ -35,9 +35,20 @@
 .member-club-shell .member-club-reward{background:#F8F6FF;border-color:var(--vf-border)}
 .member-club-shell .member-club-wallet-number{color:var(--vf-primary)}
 .member-club-shell .member-club-reward-state{background:var(--vf-reward-soft);color:var(--vf-reward-ink)}
-.route-not-found{max-width:580px;margin:15vh auto;padding:25px;font:14px/1.65 var(--vf-font);color:var(--vf-ink)}
-.route-not-found h1{font:750 28px var(--vf-font-display)}
-.route-not-found a{display:inline-flex;color:var(--vf-primary);padding:10px 0}
+/* Rota não encontrada. Quem chega aqui raramente é lojista: quase sempre é
+   uma cliente com o link do clube errado. Por isso a saída principal não é o
+   login, e o texto diz o que fazer em vez de só avisar do erro.
+   Esta tela não carrega vf-ui.css, então os botões têm estilo próprio. */
+.route-not-found{max-width:580px;margin:15vh auto;padding:25px;font:14px/1.65 var(--vf-font);color:var(--vf-ink);text-align:center}
+.route-not-found h1{margin:0 0 10px;font:750 28px var(--vf-font-display)}
+.route-not-found p{margin:0 auto 22px;max-width:46ch}
+.route-not-found-links{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+.rnf-go{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 20px;
+ border-radius:14px;border:1px solid var(--vf-border);background:var(--vf-surface);
+ font:800 15px var(--vf-font);color:var(--vf-ink);text-decoration:none}
+.rnf-go.is-primary{border-color:transparent;background:var(--vf-primary);color:#fff}
+.rnf-go:hover{border-color:var(--vf-primary)}
+.rnf-go.is-primary:hover{background:var(--vf-primary-hover)}
 @media(max-width:600px){
   .portal-shell .portal-content{padding-inline:14px}
   .member-club-shell .member-club-main{padding-inline:12px}

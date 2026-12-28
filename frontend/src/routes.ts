@@ -99,3 +99,22 @@ export function entryRoute(pathname: string): EntryRoute {
   if (isMerchantPath(pathname) && merchantScreenForPath(pathname)) return "merchant";
   return "not-found";
 }
+
+/** Atalhos que a pessoa digita de cabeça. "/painel" é o palpite natural em
+ * português para o painel do lojista - a própria tela de rota não encontrada
+ * usa essa palavra. Atender por ela custa uma linha e evita um beco. */
+const SHORTCUTS: Record<string, string> = {
+  "/painel": merchantPaths.overview,
+  "/app/visaogeral": merchantPaths.overview,
+  "/login": "/entrar",
+  "/clientes": merchantPaths.clients,
+  "/vendas": merchantPaths.sales,
+  "/programa": merchantPaths.program,
+  "/configuracoes": merchantPaths.settings,
+  "/assinatura": merchantPaths.billing,
+};
+
+export function shortcutRedirect(pathname: string): string | null {
+  const clean = (pathname.replace(/\/+$/, "") || "/").toLowerCase();
+  return SHORTCUTS[clean] ?? null;
+}
