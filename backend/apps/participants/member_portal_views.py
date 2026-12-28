@@ -27,7 +27,7 @@ from apps.core.delivery_tracking import enqueue_email
 from apps.sales.campaign_engine import offers_for
 from apps.sales.models import DiscountRewardDraft, PointRuleDraft
 from apps.points.models import PointWallet, PointLot, PointEntry, PointEvent
-from apps.loyalty.models import LoyaltyGrant, LoyaltyRule, LoyaltyEngagement
+from apps.loyalty.models import LoyaltyEngagement
 from apps.wallets.models import CashbackWallet, CashbackEntry
 from apps.core.models import EmailDispatch
 from apps.tenants.club_address import canonical_slug
@@ -170,34 +170,33 @@ def _ledger_snapshot(tenant, participant):
 
 
 def _member_vip_snapshot(tenant, participant):
-    """Níveis somente a partir de concessões reais verificadas e regra ativa."""
+    """Nível a partir das faixas da loja e do gasto real em vendas que contam.
+
+    Antes somava LoyaltyGrant, que o caminho em produção nunca grava: o Meu
+    Clube mostrava nível vazio enquanto o balcão já aplicava multiplicador na
+    mesma cliente. Agora os dois leem a mesma definição e o mesmo histórico.
+    """
     empty = {"vip_level": None, "vip_next_level": None, "vip_progress_percent": None}
     if not participant:
         return empty
-    rule = LoyaltyRule.objects.filter(tenant=tenant, enabled=True).first()
-    if rule is None:
+    from apps.sales.club_tiers import ladder
+    data = ladder(tenant.pk, participant.pk)
+    tiers = data["tiers"]
+    # Sem faixa de entrada em zero não há escada para mostrar.
+    if not tiers or tiers[0]["minimum_spend_cents"] != 0:
         return empty
-    tiers = list(rule.tiers.order_by("minimum_spend_cents", "pk"))
-    if not tiers or tiers[0].minimum_spend_cents != 0:
-        return empty
-    now = timezone.now()
-    spent = LoyaltyGrant.objects.filter(
-        tenant=tenant, participant=participant,
-        status__in=(LoyaltyGrant.Status.PENDING, LoyaltyGrant.Status.RELEASED),
-        captured_at__gte=now - timedelta(days=365),
-        captured_at__lte=now,
-    ).aggregate(total=Sum("eligible_amount_cents"))["total"] or 0
-    current_index = max(i for i, tier in enumerate(tiers) if tier.minimum_spend_cents <= spent)
+    spent = data["spent_cents"]
+    current_index = max(i for i, tier in enumerate(tiers) if tier["minimum_spend_cents"] <= spent)
     current = tiers[current_index]
     next_tier = tiers[current_index + 1] if current_index + 1 < len(tiers) else None
     if next_tier:
-        gap = next_tier.minimum_spend_cents - current.minimum_spend_cents
-        percent = min(100, max(0, (spent - current.minimum_spend_cents) * 100 // gap))
+        gap = next_tier["minimum_spend_cents"] - current["minimum_spend_cents"]
+        percent = min(100, max(0, (spent - current["minimum_spend_cents"]) * 100 // gap))
     else:
         percent = 100
     return {
-        "vip_level": current.name,
-        "vip_next_level": next_tier.name if next_tier else None,
+        "vip_level": current["name"],
+        "vip_next_level": next_tier["name"] if next_tier else None,
         "vip_progress_percent": percent,
     }
 

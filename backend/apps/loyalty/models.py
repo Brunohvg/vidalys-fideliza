@@ -67,39 +67,6 @@ class LoyaltyRule(models.Model):
         return super().save(*args, **kwargs)
 
 
-class LoyaltyTier(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    rule = models.ForeignKey(LoyaltyRule, on_delete=models.PROTECT, related_name="tiers")
-    name = models.CharField(max_length=40)
-    minimum_spend_cents = models.PositiveBigIntegerField()
-    multiplier_bps = models.PositiveIntegerField(default=10000)
-
-    class Meta:
-        ordering = ["minimum_spend_cents", "id"]
-        constraints = [
-            models.UniqueConstraint(
-                fields=["rule", "minimum_spend_cents"], name="loyalty_tier_threshold_once",
-            ),
-            models.CheckConstraint(
-                condition=Q(multiplier_bps__gte=10000, multiplier_bps__lte=30000),
-                name="loyalty_tier_multiplier_range",
-            ),
-        ]
-
-    def save(self, *args, **kwargs):
-        if not self._state.adding and LoyaltyGrant.objects.filter(rule_id=self.rule_id).exists():
-            previous = type(self).objects.get(pk=self.pk)
-            names = ("rule_id", "name", "minimum_spend_cents", "multiplier_bps")
-            if any(getattr(self, name) != getattr(previous, name) for name in names):
-                raise ValueError("Nível VIP em regra utilizada é imutável.")
-        return super().save(*args, **kwargs)
-
-    def delete(self, *args, **kwargs):
-        if LoyaltyGrant.objects.filter(rule_id=self.rule_id).exists():
-            raise ValueError("Nível VIP em regra utilizada não pode ser removido.")
-        return super().delete(*args, **kwargs)
-
-
 class FinancialEvidence(models.Model):
     """Prova normalizada por adaptador PSP confiável, ainda NÃO conectado.
 
@@ -267,7 +234,8 @@ class MemberTierSnapshot(models.Model):
     )
     tenant = models.ForeignKey("tenants.Tenant", on_delete=models.PROTECT)
     rule = models.ForeignKey(LoyaltyRule, on_delete=models.PROTECT)
-    tier = models.ForeignKey(LoyaltyTier, on_delete=models.PROTECT)
+    # Nível único da loja: ver sales.ClubTier.
+    tier = models.ForeignKey("sales.ClubTier", on_delete=models.PROTECT)
     rolling_spend_cents = models.PositiveBigIntegerField(default=0)
     updated_at = models.DateTimeField(auto_now=True)
 

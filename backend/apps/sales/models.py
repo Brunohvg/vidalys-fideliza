@@ -417,13 +417,18 @@ class OnlineCoupon(models.Model):
         ]
 
 class ClubTier(models.Model):
-    """Nível VIP do clube: quem gasta mais ganha pontos a uma taxa maior.
+    """Nível VIP da loja. Definição ÚNICA, usada pelos dois caminhos de crédito.
 
-    Existe um LoyaltyTier em apps.loyalty, do motor antigo, que calcula nível
-    a partir de LoyaltyGrant. O clube não grava LoyaltyGrant — ele grava
-    SaleRecord — então aquele nível nunca se move para venda de balcão. Este
-    aqui é o nível do motor que está no ar, calculado do histórico que o clube
-    realmente produz.
+    Existia um LoyaltyTier em apps.loyalty, preso a uma LoyaltyRule e alimentado
+    por LoyaltyGrant. O caminho que roda hoje grava SaleRecord, nunca
+    LoyaltyGrant, então aquele nível jamais se movia — e quando o caminho com
+    prova de PSP fosse ligado, as duas definições discordariam sobre o nível da
+    mesma cliente. Dois lugares para responder "que nível ela tem?" é um bug
+    esperando a data.
+
+    Este modelo é a resposta única. Fica em apps.sales porque a dependência
+    entre os apps já corre nesse sentido (loyalty importa sales, não o
+    contrário), e porque é aqui que vive o histórico de gasto.
 
     O multiplicador entra ANTES do teto por venda: o teto continua sendo a
     última palavra, e nível nenhum fura orçamento.
@@ -454,6 +459,33 @@ class ClubTier(models.Model):
 
     def __str__(self):
         return f"{self.name} ({self.multiplier_bps / 10000:g}x)"
+
+    def _in_use(self):
+        """Há concessão com prova de PSP emitida sob as faixas desta loja.
+
+        Mesmo escopo da trava que existia no LoyaltyTier. No caminho do
+        balcão não há LoyaltyGrant, então o lojista continua ajustando as
+        faixas livremente — e os saldos já emitidos seguem valendo, porque
+        cada lote guarda a própria versão de regra. Já onde houve concessão
+        verificada, mexer na faixa reescreveria a base de um pagamento que
+        já aconteceu. Import adiado: apps.loyalty importa apps.sales, e o
+        caminho inverso só pode existir em tempo de execução.
+        """
+        from apps.loyalty.models import LoyaltyGrant
+        return LoyaltyGrant.objects.filter(rule__tenant_id=self.tenant_id).exists()
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding and self._in_use():
+            previous = type(self).objects.get(pk=self.pk)
+            names = ("tenant_id", "name", "minimum_spend_cents", "multiplier_bps")
+            if any(getattr(self, name) != getattr(previous, name) for name in names):
+                raise ValueError("Nível VIP com concessão emitida é imutável.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        if self._in_use():
+            raise ValueError("Nível VIP com concessão emitida não pode ser removido.")
+        return super().delete(*args, **kwargs)
 
 
 # Convite na vitrine, configurado pelo lojista. Ver storefront_models.

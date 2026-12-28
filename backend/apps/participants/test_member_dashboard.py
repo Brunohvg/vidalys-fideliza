@@ -4,12 +4,13 @@ from datetime import timedelta
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.loyalty.models import FinancialEvidence, LoyaltyGrant, LoyaltyRule, LoyaltyTier
+from django.contrib.auth import get_user_model
+
 from apps.participants.member_portal_views import (
     _member_cashback_snapshot, _member_missions, _member_vip_snapshot,
 )
 from apps.participants.models import ProgramParticipant
-from apps.sales.models import SaleRecord
+from apps.sales.models import ClubTier, SaleRecord
 from apps.tenants.models import Tenant
 from apps.wallets.models import CashbackEvent
 from apps.wallets.services import append_cashback_event
@@ -17,6 +18,7 @@ from apps.wallets.services import append_cashback_event
 
 class ClubReadOnlyDashboardTests(TestCase):
     def setUp(self):
+        self.owner = get_user_model().objects.create_user(username="clube-readonly-owner")
         self.tenant = Tenant.objects.create(
             name="Loja Fidelidade", slug="clube-readonly", status=Tenant.Status.ACTIVE,
         )
@@ -42,49 +44,52 @@ class ClubReadOnlyDashboardTests(TestCase):
         })
         self.assertEqual(_member_missions(self.tenant, self.participant), [])
 
-    def test_tier_reads_only_grants_from_same_tenant_and_rolling_window(self):
-        rule = LoyaltyRule.objects.create(
-            tenant=self.tenant, version=1, enabled=True, budget_cents=100000,
+    def test_tier_reads_store_sales_from_same_tenant_and_rolling_window(self):
+        """O nível vem das faixas da loja e do gasto em vendas que contam.
+
+        Antes somava LoyaltyGrant, que o caminho em producao nunca grava: o
+        Meu Clube mostrava nível vazio enquanto o balcão ja aplicava
+        multiplicador na mesma cliente.
+        """
+        bronze = ClubTier.objects.create(
+            tenant=self.tenant, name="Bronze", minimum_spend_cents=0,
+            multiplier_bps=10000, updated_by=self.owner,
         )
-        bronze = LoyaltyTier.objects.create(
-            rule=rule, name="Bronze", minimum_spend_cents=0, multiplier_bps=10000,
+        silver = ClubTier.objects.create(
+            tenant=self.tenant, name="Prata", minimum_spend_cents=10000,
+            multiplier_bps=12000, updated_by=self.owner,
         )
-        silver = LoyaltyTier.objects.create(
-            rule=rule, name="Prata", minimum_spend_cents=10000, multiplier_bps=12000,
-        )
-        gold = LoyaltyTier.objects.create(
-            rule=rule, name="Ouro", minimum_spend_cents=20000, multiplier_bps=15000,
+        gold = ClubTier.objects.create(
+            tenant=self.tenant, name="Ouro", minimum_spend_cents=20000,
+            multiplier_bps=15000, updated_by=self.owner,
         )
         empty = _member_vip_snapshot(self.tenant, self.participant)
         self.assertEqual(empty["vip_level"], bronze.name)
         self.assertEqual(empty["vip_progress_percent"], 0)
 
-        when = timezone.now() - timedelta(days=1)
-        sale = SaleRecord.objects.create(
-            tenant=self.tenant, channel="counter", external_reference="VIP-READONLY-100",
-            eligible_amount_cents=0, reported_total_cents=12000,
-            currency="BRL", order_status="paid", status_changed_at=when,
-            state=SaleRecord.State.AWAITING_MEMBER,
-        )
-        evidence = FinancialEvidence.objects.create(
-            tenant=self.tenant, sale=sale, kind=FinancialEvidence.Kind.CAPTURE,
-            provider="psp_test", external_event_id="snapshot-readonly",
-            amount_cents=12000, verification_digest="a" * 64,
-            occurred_at=when, verified_at=timezone.now(),
-        )
-        LoyaltyGrant.objects.create(
-            tenant=self.tenant, sale=sale, participant=self.participant,
-            rule=rule, evidence=evidence,
-            eligible_amount_cents=12000, points_issued=0, cashback_cents=0,
-            exposure_cents=0, captured_at=when, unlock_at=when,
-            expires_at=timezone.now() + timedelta(days=180),
-            status=LoyaltyGrant.Status.RELEASED,
-        )
+        self._sale(12000, days_ago=1)
         current = _member_vip_snapshot(self.tenant, self.participant)
         self.assertEqual(current["vip_level"], silver.name)
         self.assertEqual(current["vip_next_level"], gold.name)
         self.assertEqual(current["vip_progress_percent"], 20)
+
+        # Fora da janela de 365 dias nao promove.
+        self._sale(50000, days_ago=400)
+        self.assertEqual(_member_vip_snapshot(self.tenant, self.participant)["vip_level"],
+                         silver.name)
+        # Faixas sao por loja: outra loja nao herda nivel nem gasto.
         self.assertIsNone(_member_vip_snapshot(self.other, self.participant)["vip_level"])
+
+    def _sale(self, cents, *, days_ago):
+        when = timezone.now() - timedelta(days=days_ago)
+        self._seq = getattr(self, "_seq", 0) + 1
+        return SaleRecord.objects.create(
+            tenant=self.tenant, participant=self.participant, channel="counter",
+            external_reference=f"VIP-READONLY-{self._seq:03d}",
+            eligible_amount_cents=cents, reported_total_cents=cents,
+            order_status="paid", reported_paid_at=when,
+            state=SaleRecord.State.VERIFIED_MANUAL,
+        )
 
     @override_settings(FIDELIZA_LEDGER_WRITES_ENABLED=True)
     def test_cashback_is_derived_only_from_immutable_ledger(self):
