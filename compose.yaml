@@ -185,6 +185,20 @@ services:
     restart: unless-stopped
     networks: [app, proxy]
     # Somente frontend tem rota publica no Traefik.
+    #
+    # Dois conjuntos de routers: o do homolog e o do dominio principal
+    # (fideliza.vidalys.com.br). Separados de proposito, em vez de um Host()
+    # a mais na regra do homolog: se os novos estiverem errados, o ambiente
+    # que ja esta no ar continua respondendo igual.
+    #
+    # www.fideliza.vidalys.com.br ficou de fora: nao tem registro DNS proprio,
+    # cai no curinga *.vidalys.com.br e aponta para outro servidor. Na mesma
+    # regra, o desafio HTTP-01 dele falharia e levaria junto o certificado do
+    # dominio principal, porque o Traefik pede um certificado unico para todos
+    # os hosts do router. Entra quando tiver registro A.
+    #
+    # Os comentarios ficam aqui fora porque check_coolify_env_isolation.py
+    # exige que toda linha dentro de `labels:` seja item de lista.
     labels:
       - "traefik.enable=true"
       - "traefik.docker.network=${FIDELIZA_PROXY_NETWORK:-coolify}"
@@ -200,6 +214,15 @@ services:
       - "traefik.http.routers.fideliza-homolog-http.service=fideliza-homolog"
       - "traefik.http.middlewares.fideliza-homolog-redirect.redirectscheme.scheme=https"
       - "traefik.http.middlewares.fideliza-homolog-redirect.redirectscheme.permanent=true"
+      - "traefik.http.routers.fideliza-vidalys-https.rule=Host(`fideliza.vidalys.com.br`)"
+      - "traefik.http.routers.fideliza-vidalys-https.entrypoints=https"
+      - "traefik.http.routers.fideliza-vidalys-https.tls=true"
+      - "traefik.http.routers.fideliza-vidalys-https.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.fideliza-vidalys-https.service=fideliza-homolog"
+      - "traefik.http.routers.fideliza-vidalys-http.rule=Host(`fideliza.vidalys.com.br`)"
+      - "traefik.http.routers.fideliza-vidalys-http.entrypoints=http"
+      - "traefik.http.routers.fideliza-vidalys-http.middlewares=fideliza-homolog-redirect"
+      - "traefik.http.routers.fideliza-vidalys-http.service=fideliza-homolog"
     mem_limit: 128m
     cpus: 0.10
     expose:
