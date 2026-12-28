@@ -352,6 +352,28 @@ class MemberManagementTests(StoreFixture, TestCase):
         submission.refresh_from_db()
         self.assertEqual(submission.status, EnrollmentSubmission.Status.MEMBER)
 
+    def test_store_signup_gets_a_proven_contact_when_the_email_is_confirmed(self):
+        """Sem isto o cadastro feito pela loja nunca pontua nem vincula venda de balcão.
+
+        O ramo "já é membro" fechava a solicitação sem comprovar o contato, e todas as
+        rotinas que exigem verified_contacts (vínculo de balcão, canal, cupom, aviso de
+        pontos) ficavam mortas para sempre, sem erro visível para a loja.
+        """
+        from apps.customers.models import CustomerProfile
+        from apps.participants.standalone_activation import activate_verified_submission
+        submission = EnrollmentSubmission.objects.get(participant=self.ana)
+        EnrollmentSubmission.objects.filter(pk=submission.pk).update(status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+        activate_verified_submission(submission.pk)
+        profile = CustomerProfile.objects.get(tenant=self.tenant, participant=self.ana)
+        self.assertEqual(
+            [c.kind for c in profile.verified_contacts.all()], ["email"],
+            "e-mail confirmado tem de virar contato comprovado",
+        )
+        # Reconfirmar não pode duplicar o contato.
+        EnrollmentSubmission.objects.filter(pk=submission.pk).update(status=EnrollmentSubmission.Status.EMAIL_VERIFIED)
+        activate_verified_submission(submission.pk)
+        self.assertEqual(profile.verified_contacts.count(), 1)
+
     def test_order_paid_before_joining_never_grants(self):
         before = (self.ana.joined_at - timedelta(days=1)).isoformat()
         order = {"contact_email": "ana@example.invalid", "paid_at": before}

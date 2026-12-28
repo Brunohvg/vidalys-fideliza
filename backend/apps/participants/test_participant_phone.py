@@ -127,9 +127,41 @@ class ParticipantPhoneTests(TestCase):
         self.assertIsNone(listed["items"][0]["suggested_participant"])
         self._set_phone(self.bia, "31988887777")
         listed = self.client.get(reverse("manual-sales", kwargs={"tenant_id": self.tenant.id})).json()
-        self.assertEqual(listed["items"][0]["suggested_participant"]["id"], str(self.bia.id))
+        hint = listed["items"][0]["suggested_participant"]
+        self.assertEqual(hint["id"], str(self.bia.id))
+        # Celular bate, mas sem contato comprovado o servidor recusaria o vínculo:
+        # o painel precisa saber disso para não oferecer um botão que só falha.
+        self.assertIs(hint["can_link"], False)
         record.refresh_from_db()
         self.assertIsNone(record.participant_id)
+
+    def test_suggestion_only_allows_linking_after_a_proven_contact(self):
+        from apps.customers.services import attach_verified_contact
+        sale = self._post(self.client, "manual-sales", {
+            "reference": "VENDA-CEL-3", "eligible_amount_cents": 5000, "participant_id": None,
+            "reported_paid_at": timezone.now().isoformat(), "evidence_reference": "CUPOM-CEL-3",
+            "customer_phone": "(31) 98888-7777",
+        }, tenant_id=self.tenant.id)
+        self.assertEqual(sale.status_code, 201)
+        record = SaleRecord.objects.get(tenant=self.tenant, external_reference="VENDA-CEL-3")
+        self._set_phone(self.bia, "31988887777")
+        link_url = reverse("manual-sale-link", kwargs={"tenant_id": self.tenant.id, "sale_id": record.pk})
+
+        blocked = self.client.post(link_url, {"participant_id": str(self.bia.id)}, format="json")
+        self.assertEqual(blocked.status_code, 409)
+        # A recusa diz o que falta, em vez de uma frase genérica.
+        self.assertIn("confirmar um contato", blocked.json()["detail"])
+
+        attach_verified_contact(tenant_id=self.tenant.pk, participant_id=self.bia.pk,
+                                email=self.bia.contact_email, proof_method="email_otp")
+        listed = self.client.get(reverse("manual-sales", kwargs={"tenant_id": self.tenant.id})).json()
+        hint = next(i["suggested_participant"] for i in listed["items"]
+                    if i["id"] == str(record.pk))
+        self.assertIs(hint["can_link"], True)
+        self.assertEqual(self.client.post(link_url, {"participant_id": str(self.bia.id)},
+                                          format="json").status_code, 200)
+        record.refresh_from_db()
+        self.assertEqual(record.participant_id, self.bia.pk)
 
     def test_counter_sale_rejects_invalid_phone(self):
         response = self._post(self.client, "manual-sales", {

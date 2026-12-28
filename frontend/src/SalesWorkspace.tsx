@@ -527,7 +527,12 @@ function Review({shared}:{shared:Shared}){
      <span>{receiptLabel(sale.evidence_reference)} · {when(sale.reported_paid_at||sale.created_at)}</span></div>
     <SaleValue sale={sale} gift={program.mode==="giftback"}/>
     <div className="vs-acts">
-     {sale.suggested_participant?<button type="button" className="vf-btn is-small is-primary" disabled={busy} onClick={()=>void link(sale,sale.suggested_participant!.id)}>
+     {sale.suggested_participant&&sale.suggested_participant.can_link===false?
+      /* Celular bate, mas a cliente ainda não confirmou o e-mail: o vínculo seria
+         recusado pelo servidor. Diz o que falta em vez de oferecer um botão morto. */
+      <span className="vs-link-wait"><TriangleAlert size={14} aria-hidden="true"/>
+       {sale.suggested_participant.display_name} precisa confirmar o e-mail antes do vínculo</span>
+     :sale.suggested_participant?<button type="button" className="vf-btn is-small is-primary" disabled={busy} onClick={()=>void link(sale,sale.suggested_participant!.id)}>
       <Link2 size={15}/> Vincular a {sale.suggested_participant.display_name}</button>
      :linking===sale.id?<span className="vs-link">
       <select aria-label="Participante para vincular" value={linkTarget} onChange={e=>setLinkTarget(e.target.value)}>
