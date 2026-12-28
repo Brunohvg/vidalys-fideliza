@@ -86,11 +86,14 @@ def present_sale(sale, *, viewer_id=None, suggestions=None, pilot=False, avg_tic
 
 def pilot_view(sale, viewer_id, avg_ticket):
     """Campos do piloto: pontos, vale, alertas e se ainda dá para desfazer."""
-    from .pilot import can_undo, points_for, sale_alerts, sale_lot
+    from .pilot import can_undo, points_for, predates_membership, sale_alerts, sale_lot
     redemption = getattr(sale, "counter_redemption", None)
     discount = redemption.discount_cents if redemption and redemption.state != "cancelled" else 0
     lot = sale_lot(sale) if sale.state == SaleRecord.State.VERIFIED_MANUAL else None
     preview, capped = points_for(sale.tenant_id, sale.eligible_amount_cents - discount)
+    if sale.participant_id and predates_membership(sale, sale.participant):
+        # A conferência vai recusar o crédito: a prévia não pode prometer pontos.
+        preview, capped = 0, False
     return {
         "points_issued": lot.points_issued if lot else None,
         "points_unlock_at": lot.unlock_at.isoformat() if lot else None,
