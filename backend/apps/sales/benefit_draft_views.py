@@ -236,6 +236,12 @@ def _campaign_input(data, base=None):
     return params, None
 
 
+def _paid_count(obj):
+    """Quantos já receberam o bônus desta campanha."""
+    from .campaign_credit import already_paid
+    return len(already_paid(obj.tenant_id, obj.id))
+
+
 def _campaign(obj, *, with_result=False):
     params = params_of(obj)
     title, message = default_text(obj)
@@ -252,7 +258,9 @@ def _campaign(obj, *, with_result=False):
         "holdout_percent":obj.holdout_percent,
         "status":phase(obj),"published":obj.published_at is not None,
         "published_at":obj.published_at.isoformat() if obj.published_at else None,
-        "sending_enabled":False,"points_credited":False,
+        "sending_enabled":False,
+        # Era fixo em False mesmo depois de pagar. Agora conta quem recebeu.
+        "points_credited":_paid_count(obj),
         "audience":audience(obj.id, obj.tenant_id, params),
     }
     if with_result:
@@ -338,6 +346,33 @@ class PointCampaignPublishView(APIView):
         obj.save(update_fields=["published_at", "updated_by"])
         return safe_reply({"campaign": _campaign(obj, with_result=True),
                            "points_credited": False, "messages_sent": False})
+
+
+class PointCampaignCreditView(APIView):
+    """Paga o bônus da campanha a quem ainda não recebeu.
+
+    Fica separada de publicar de propósito: publicar mostra a oferta, pagar
+    mexe no ledger. Juntar as duas faria o lojista emitir saldo sem perceber,
+    no mesmo clique em que só queria divulgar.
+    """
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id, campaign_id):
+        member, err = _allowed(request, tenant_id, writing=True)
+        if err is not None:
+            return err
+        if request.data not in ({}, None, ""):
+            return safe_reply({"detail": "Esta ação não recebe dados."}, 400)
+        from .campaign_credit import CampaignCreditBlocked, grant_campaign_bonus
+        obj = get_object_or_404(PointCampaignDraft, pk=campaign_id, tenant_id=tenant_id)
+        try:
+            outcome = grant_campaign_bonus(campaign=obj, operator=request.user)
+        except CampaignCreditBlocked as exc:
+            return safe_reply({"detail": str(exc)}, 409)
+        obj.refresh_from_db()
+        return safe_reply({"campaign": _campaign(obj, with_result=True),
+                           "messages_sent": False, **outcome})
 
 
 class PointCampaignDraftDetailView(APIView):

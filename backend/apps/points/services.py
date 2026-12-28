@@ -19,7 +19,8 @@ MAX_CENTS = 100_000_000
 SOURCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,79}$")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,179}$")
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow"}
+# "campaign" é bônus sem compra por trás; os demais vêm de uma venda.
+CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow", "campaign"}
 MOVEMENTS = {
     PointEvent.Kind.ACCRUE: {"pending": +1},
     PointEvent.Kind.RELEASE: {"pending": -1, "available": +1},
@@ -56,6 +57,13 @@ def _enabled(tenant_id=None, kind=None):
 
 def _number(value, maximum):
     return type(value) is int and 0 < value <= maximum
+
+
+def _amount(value):
+    """Valor da compra que originou o crédito. Zero é válido e honesto: o
+    bônus de campanha não tem compra por trás, e inventar R$ 0,01 aqui
+    sujaria o ledger com uma venda que não existiu."""
+    return type(value) is int and 0 <= value <= MAX_CENTS
 
 
 def _reference(value, pattern):
@@ -125,7 +133,7 @@ def create_pending_lot(*, participant, channel, source_reference,
         raise ValueError("Participante ativo obrigatório.")
     if (channel not in CHANNELS or
             not _reference(source_reference,SOURCE_PATTERN) or
-            not _number(eligible_amount_cents, MAX_CENTS) or
+            not _amount(eligible_amount_cents) or
             not _number(points, MAX_POINTS) or
             not isinstance(rule_version, str) or
             not 1 <= len(rule_version) <= 40 or

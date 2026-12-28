@@ -4,7 +4,7 @@ from .views import (ManualSalesView, ManualSaleReviewView, ManualSaleLinkView, P
                     ProgramModeView, ClubResultsView)
 from .storefront_views import (StorefrontEarningView, StorefrontProgramView,
                                StorefrontPromoView)
-from .benefit_draft_views import DiscountRewardDraftsView, DiscountRewardDraftDetailView, DiscountRewardPublicationView, PointCampaignDraftsView, PointCampaignDraftDetailView, PointCampaignAudienceView, PointCampaignPublishView
+from .benefit_draft_views import DiscountRewardDraftsView, DiscountRewardDraftDetailView, DiscountRewardPublicationView, PointCampaignDraftsView, PointCampaignDraftDetailView, PointCampaignAudienceView, PointCampaignPublishView, PointCampaignCreditView
 
 urlpatterns = [
     # Vitrine da loja: públicas, sem sessão, sem nada pessoal. Ver storefront_views.
@@ -21,6 +21,7 @@ urlpatterns = [
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/<uuid:campaign_id>/", PointCampaignDraftDetailView.as_view(), name="point-campaign-draft-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/audience/", PointCampaignAudienceView.as_view(), name="point-campaign-audience"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/<uuid:campaign_id>/publish/", PointCampaignPublishView.as_view(), name="point-campaign-publish"),
+    path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/<uuid:campaign_id>/credit/", PointCampaignCreditView.as_view(), name="point-campaign-credit"),
     path("tenants/<uuid:tenant_id>/sales/manual/", ManualSalesView.as_view(),
          name="manual-sales"),
     path("tenants/<uuid:tenant_id>/sales/manual/<uuid:sale_id>/link/",
