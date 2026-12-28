@@ -4,6 +4,7 @@ from .views import (ManualSalesView, ManualSaleReviewView, ManualSaleLinkView, P
                     ProgramModeView, ClubResultsView)
 from .storefront_views import (StorefrontEarningView, StorefrontProgramView,
                                StorefrontPromoView)
+from .club_tier_views import ClubTiersView, ClubTierDetailView
 from .benefit_draft_views import DiscountRewardDraftsView, DiscountRewardDraftDetailView, DiscountRewardPublicationView, PointCampaignDraftsView, PointCampaignDraftDetailView, PointCampaignAudienceView, PointCampaignPublishView, PointCampaignCreditView
 
 urlpatterns = [
@@ -17,6 +18,8 @@ urlpatterns = [
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/", DiscountRewardDraftsView.as_view(), name="discount-reward-drafts"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/", DiscountRewardDraftDetailView.as_view(), name="discount-reward-draft-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/publication/", DiscountRewardPublicationView.as_view(), name="discount-reward-publication"),
+    path("tenants/<uuid:tenant_id>/loyalty/club-tiers/", ClubTiersView.as_view(), name="club-tiers"),
+    path("tenants/<uuid:tenant_id>/loyalty/club-tiers/<uuid:tier_id>/", ClubTierDetailView.as_view(), name="club-tier-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/", PointCampaignDraftsView.as_view(), name="point-campaign-drafts"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/<uuid:campaign_id>/", PointCampaignDraftDetailView.as_view(), name="point-campaign-draft-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/audience/", PointCampaignAudienceView.as_view(), name="point-campaign-audience"),

@@ -1,0 +1,32 @@
+/* Meu clube → Como ganhar → Níveis VIP.
+   Arquivo completo e consolidado: tudo que o painel de faixas usa está aqui. */
+
+.ct-empty{margin:4px 0 12px}
+
+.ct-warn{display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px;padding:10px 12px;
+ border-radius:12px;font-size:13px;font-weight:600;line-height:1.45;
+ color:var(--vf-ink);background:color-mix(in srgb,var(--vf-gold) 20%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-gold) 55%,transparent)}
+.ct-warn svg{flex:none;margin-top:2px;color:var(--vf-gold)}
+
+.ct-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+
+.ct-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;
+ border:1px solid var(--vf-border);background:var(--vf-surface)}
+.ct-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ct-row-main strong{font-size:15px;font-weight:800;color:var(--vf-purple-900)}
+
+.ct-mult{flex:none;min-width:52px;padding:4px 10px;border-radius:99px;text-align:center;
+ font-size:13px;font-weight:800;color:var(--vf-primary);
+ background:color-mix(in srgb,var(--vf-primary) 12%,var(--vf-surface))}
+
+.ct-form{display:flex;flex-direction:column;gap:14px;margin:4px 0 12px;padding:14px;
+ border-radius:16px;border:1px solid var(--vf-border);background:var(--vf-canvas)}
+.ct-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+
+.ct-note{margin:8px 0 0;line-height:1.5}
+
+@media (max-width:620px){
+ .ct-row{flex-wrap:wrap}
+ .ct-row-main{flex-basis:100%}
+}

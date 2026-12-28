@@ -447,6 +447,10 @@ export type ProgramParticipant = {
   balance_status: "not_implemented" | "ledger_only";
 };
 
+export type ClubTier={id:string;name:string;minimum_spend_cents:number;multiplier_bps:number};
+export type ClubTierInput={name:string;minimum_spend_cents:number;multiplier_bps:number};
+export type ClubTierList={items:ClubTier[];max_tiers:number;has_entry_tier:boolean;grants_no_balance:true};
+
 export type CashbackWalletView = {
   mode: "ledger_read_only";
   balance_status: "not_implemented" | "ledger_only";
@@ -671,6 +675,17 @@ export const merchantApi = {
   deletePointCampaignDraft:(tenantId:string,id:string)=>
     deleteJson<{deleted:true;id:string}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/"),
+  listClubTiers:(tenantId:string)=>getJson<ClubTierList>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"),
+  createClubTier:(tenantId:string,payload:ClubTierInput)=>
+    postJson<ClubTierList&{tier:ClubTier}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/",payload),
+  updateClubTier:(tenantId:string,id:string,payload:ClubTierInput)=>
+    writeJson<ClubTierList&{tier:ClubTier}>(
+      "PATCH","/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"+encodeURIComponent(id)+"/",payload),
+  deleteClubTier:(tenantId:string,id:string)=>
+    deleteJson<ClubTierList&{deleted:true}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"+encodeURIComponent(id)+"/"),
   listManualSales: (tenantId:string)=>getJson<ManualSaleList>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"),
   createManualSale: (tenantId:string,data:ManualSaleInput)=>postJson<ManualSaleResult>(
