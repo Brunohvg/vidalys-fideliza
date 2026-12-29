@@ -150,6 +150,34 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         self.assertRegex(body["end_time"], r"^\d{2}:\d{2}$")
         self.assertEqual(body["value"], f"{coupon.discount_cents / 100:.2f}")
 
+    def test_the_site_code_format_is_accepted_by_the_single_builder(self):
+        """O código do site tem hífen; o do voucher, não. Um construtor serve
+        os dois, e estreitar a validação para um deles quebra o outro em
+        produção, calado - que é como este bug nasceu."""
+        from apps.nuvemshop.coupon_client import CouponRemoteError, coupon_payload
+        until = timezone.now() + timedelta(days=5)
+        for code in ("LOJATE-AVANCEDQ", "VF" + "A" * 24):
+            body = coupon_payload(code=code, discount_cents=500,
+                                  min_order_cents=1500, expires_at=until)
+            self.assertEqual(body["code"], code)
+        for bad in ("minusculo-xx", "COM ESPACO", "A-B-C", ""):
+            with self.assertRaises(CouponRemoteError):
+                coupon_payload(code=bad, discount_cents=500,
+                               min_order_cents=1500, expires_at=until)
+
+    def test_merchant_choice_on_combining_reaches_the_payload(self):
+        """A única outra diferença entre os gêmeos: no site o lojista escolhe
+        combinar com outras promoções; no voucher é sempre não. Virou
+        parâmetro em vez de duas funções."""
+        from apps.sales.online import remote_payload
+        self.paid("9101", 15776)
+        with REMOTE:
+            coupon = issue_coupon(self.ana)
+        self.assertFalse(remote_payload(coupon)["combines_with_other_discounts"])
+        OnlineCoupon.objects.filter(pk=coupon.pk).update(combines=True)
+        coupon.refresh_from_db()
+        self.assertTrue(remote_payload(coupon)["combines_with_other_discounts"])
+
     # ---------- Resultado incerto: a reserva só volta com prova de ausência ----------
 
     def uncertain(self):
