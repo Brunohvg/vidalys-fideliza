@@ -22,8 +22,7 @@ import logging
 import re
 import json
 import secrets
-from datetime import timedelta, timezone as utc_clock
-from decimal import Decimal
+from datetime import timedelta
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request
@@ -146,19 +145,20 @@ PENDING_MESSAGE = ("Não conseguimos gerar seu cupom agora. Seus pontos continua
 
 
 def remote_payload(coupon):
-    # utc_clock.utc, do datetime, e NÃO timezone.utc: aqui `timezone` é o do
-    # Django, que perdeu o atributo utc no Django 5.0. A chamada levantava
-    # AttributeError dentro do try que cria o cupom, virava "resultado
-    # incerto", e o resgate pelo site nunca funcionou em loja nenhuma -
-    # silenciosamente, porque o except engolia o motivo.
-    until = coupon.expires_at.astimezone(utc_clock.utc)
-    return {
-        "code": coupon.code, "type": "absolute",
-        "value": f"{Decimal(coupon.discount_cents) / 100:.2f}",
-        "max_uses": 1, "min_price": f"{Decimal(coupon.min_order_cents) / 100:.2f}",
-        "includes_shipping": False, "combines_with_other_discounts": coupon.combines,
-        "end_date": until.strftime("%Y-%m-%d"), "end_time": until.strftime("%H:%M"),
-    }
+    """Adaptador: traduz o cupom do site para o construtor único.
+
+    Esta função já teve corpo próprio, gêmeo do de coupon_client, e o gêmeo
+    daqui é que rodava em produção - com django.utils.timezone.utc, removido
+    no Django 5.0. Nenhum teste viu, porque todos cobriam o outro. Agora só
+    existe um construtor; aqui fica apenas o que é específico do site.
+    """
+    from apps.nuvemshop.coupon_client import coupon_payload
+    return coupon_payload(
+        code=coupon.code, discount_cents=coupon.discount_cents,
+        min_order_cents=coupon.min_order_cents, expires_at=coupon.expires_at,
+        # No site o lojista escolhe; no voucher é sempre não.
+        combines_with_other_discounts=coupon.combines,
+    )
 
 
 def _create_remote(coupon, opener=None):
