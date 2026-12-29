@@ -8,7 +8,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from apps.points.models import PointEvent, PointWallet
-from apps.points.services import lot_balances
+from apps.points.services import balances_by_lot, lot_balances
 
 
 def _source(lot):
@@ -48,8 +48,12 @@ def wallet_summary(participant, *, recent=8):
         release_due(wallet)
     totals = {"pending": 0, "available": 0, "reserved": 0}
     release, expiry = {}, {}
-    for lot in _live_lots(wallet):
-        bal = lot_balances(lot)
+    # O extrato dela abre com um lote por compra na frente: uma query, não uma
+    # por lote. O saldo vem em bloco e cada lote lê o seu.
+    lotes = list(_live_lots(wallet))
+    saldos = balances_by_lot(lotes)
+    for lot in lotes:
+        bal = saldos[lot.pk]
         for bucket, value in bal.items():
             totals[bucket] += value
         if bal["pending"] > 0:

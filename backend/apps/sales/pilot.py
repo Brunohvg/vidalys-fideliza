@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.participants.models import ProgramParticipant
 from apps.points.models import PointEvent, PointLot, PointWallet
-from apps.points.services import create_pending_lot, lot_balances, transition_points
+from apps.points.services import balances_by_lot, create_pending_lot, lot_balances, transition_points
 from apps.tenants.models import Tenant
 
 from .models import CounterPilot, CounterRedemption, DiscountRewardDraft, PointRuleDraft, ProgramMode, SaleRecord
@@ -250,8 +250,10 @@ def wallet_balances(participant):
     totals = {"pending": 0, "available": 0, "reserved": 0}
     if wallet is None:
         return wallet, totals
-    for lot in _live_lots(wallet):
-        for bucket, value in lot_balances(lot).items():
+    # Uma cliente antiga tem um lote por compra; a carteira é lida no clube dela
+    # e toda vez que o balcão a procura. Uma query, não uma por lote.
+    for saldo in balances_by_lot(_live_lots(wallet)).values():
+        for bucket, value in saldo.items():
             totals[bucket] += value
     return wallet, totals
 

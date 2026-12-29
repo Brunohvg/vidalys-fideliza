@@ -83,6 +83,30 @@ def lot_balances(lot):
     return result
 
 
+def balances_by_lot(lots):
+    """Saldo dos três baldes de VÁRIOS lotes numa query só.
+
+    `lot_balances` faz uma consulta por lote, o que é certo para um lote e
+    ruinoso para muitos: o relatório do lojista percorre todos os lotes vivos
+    da loja, e a carteira de uma cliente antiga tem um lote por compra. Com
+    cinco mil clientes isso vira dezenas de milhares de consultas numa tela só.
+
+    Devolve {lot_id: {"pending": n, "available": n, "reserved": n}}, com zero
+    nos baldes que não têm lançamento. Aceita queryset ou lista de ids.
+    """
+    ids = list(lots.values_list("pk", flat=True) if hasattr(lots, "values_list") else lots)
+    out = {lot_id: {"pending": 0, "available": 0, "reserved": 0} for lot_id in ids}
+    if not ids:
+        return out
+    rows = (PointEntry.objects
+            .filter(event__lot_id__in=ids)
+            .values("event__lot_id", "bucket")
+            .annotate(total=Sum("delta")))
+    for row in rows:
+        out[row["event__lot_id"]][row["bucket"]] = row["total"]
+    return out
+
+
 def wallet_balances(wallet):
     if wallet is None:
         return None
