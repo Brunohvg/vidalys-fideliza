@@ -5,7 +5,9 @@ certo - mas nada era escrito. A cliente via o saldo encolher sem explicação e 
 relatorio do lojista marcava zero expirado para sempre.
 """
 import hashlib
+from contextlib import contextmanager
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
@@ -44,7 +46,7 @@ class ExpiryTests(TestCase):
 
         Nasce sempre dentro da validade: o motor recusa liberar ou reservar um
         lote vencido, e é assim na vida real - os pontos circulam primeiro e
-        vencem depois. Para olhar o depois, use `depois`.
+        vencem depois. Para chegar ao depois, use `daqui_a`.
         """
         pago = timezone.now() - timedelta(days=300)
         lot, _ = create_pending_lot(
@@ -54,15 +56,20 @@ class ExpiryTests(TestCase):
             verification_digest=hashlib.sha256(ref.encode()).hexdigest())
         return lot
 
-    def depois(self, *, dias=61):
-        """O instante em que olhamos a fila, lá na frente.
+    @contextmanager
+    def daqui_a(self, dias):
+        """Roda o bloco como se fossem passados tantos dias, para todo mundo.
 
-        O lote não pode envelhecer por UPDATE: no PostgreSQL um gatilho proíbe
-        qualquer alteração em lote do ledger, e com razão. Quem viaja no tempo
-        aqui é a pergunta, não o dado - `expire_due` recebe o agora de fora
-        exatamente para isto.
+        Duas saídas estavam fechadas. Envelhecer o lote por UPDATE o PostgreSQL
+        proíbe - há um gatilho append-only em cima da tabela, e ele está certo.
+        E passar só um "agora" para a fila não bastava: o próprio ledger confere
+        o relógio por dentro antes de aceitar uma expiração, que também está
+        certo. Então o que anda aqui é o relógio, e é assim que o tempo passa
+        de verdade: para os dois ao mesmo tempo.
         """
-        return timezone.now() + timedelta(days=dias)
+        quando = timezone.now() + timedelta(days=dias)
+        with mock.patch("django.utils.timezone.now", return_value=quando):
+            yield quando
 
     def test_lote_vencido_vira_linha_no_extrato(self):
         lot = self.lote(pontos=300, ref="counter:venceu")
@@ -70,13 +77,15 @@ class ExpiryTests(TestCase):
                           idempotency_key="release:venceu")
         self.assertEqual(lot_balances(lot)["available"], 300)
 
-        self.assertEqual(expire_due(self.depois()), {"lotes": 1, "pontos": 300})
+        with self.daqui_a(61):
+            self.assertEqual(expire_due(), {"lotes": 1, "pontos": 300})
         self.assertEqual(sum(lot_balances(lot).values()), 0)
         evento = PointEvent.objects.get(lot=lot, kind=PointEvent.Kind.EXPIRE_AVAILABLE)
         self.assertEqual(evento.amount, 300)
 
         # Rodar de novo no dia seguinte não baixa nada outra vez.
-        self.assertEqual(expire_due(self.depois(dias=62)), {"lotes": 0, "pontos": 0})
+        with self.daqui_a(62):
+            self.assertEqual(expire_due(), {"lotes": 0, "pontos": 0})
         self.assertEqual(PointEvent.objects.filter(lot=lot).count(), 3)
 
     def test_pendente_e_disponivel_caem_cada_um_na_sua_linha(self):
@@ -84,7 +93,8 @@ class ExpiryTests(TestCase):
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RELEASE, amount=200,
                           idempotency_key="release:misto")          # 200 livres, 300 em carência
 
-        self.assertEqual(expire_due(self.depois()), {"lotes": 1, "pontos": 500})
+        with self.daqui_a(61):
+            self.assertEqual(expire_due(), {"lotes": 1, "pontos": 500})
         self.assertEqual(PointEvent.objects.get(
             lot=lot, kind=PointEvent.Kind.EXPIRE_PENDING).amount, 300)
         self.assertEqual(PointEvent.objects.get(
@@ -108,10 +118,12 @@ class ExpiryTests(TestCase):
                           idempotency_key="release:preso")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RESERVE, amount=600,
                           idempotency_key="reserve:preso")           # cupom na mão dela
-        self.assertEqual(expire_due(self.depois()), {"lotes": 0, "pontos": 0})   # preso no cupom
+        with self.daqui_a(61):
+            self.assertEqual(expire_due(), {"lotes": 0, "pontos": 0})     # preso no cupom dela
         self.assertEqual(lot_balances(lot)["reserved"], 600)
 
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.CANCEL_RESERVE, amount=600,
                           idempotency_key="cancel:preso")             # cupom cancelado
-        self.assertEqual(expire_due(self.depois()), {"lotes": 1, "pontos": 600})
+        with self.daqui_a(61):
+            self.assertEqual(expire_due(), {"lotes": 1, "pontos": 600})
         self.assertEqual(sum(lot_balances(lot).values()), 0)

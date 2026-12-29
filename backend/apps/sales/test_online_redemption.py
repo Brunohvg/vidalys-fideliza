@@ -407,9 +407,10 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         self.paid("9001", 20000)                                            # R$ 200, tambem no teto
         lot = PointLot.objects.get(source_reference="site:9001")
         release_due(lot.wallet)
-        # O lote não envelhece por UPDATE: no PostgreSQL um gatilho proíbe mexer
-        # em lote do ledger. Quem olha lá na frente é a pergunta.
-        expire_due(timezone.now() + timedelta(days=400))
+        # O lote não envelhece por UPDATE (gatilho append-only no PostgreSQL) e o
+        # ledger confere o relógio por dentro. Então o que anda é o relógio.
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(days=400)):
+            expire_due()
         self.assertEqual(lot_balances(lot)["available"], 0)
         self.assertEqual(issued_points(self.tenant.pk), 2000)
 
