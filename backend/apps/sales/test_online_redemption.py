@@ -407,9 +407,10 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         self.paid("9001", 20000)                                            # R$ 200, tambem no teto
         lot = PointLot.objects.get(source_reference="site:9001")
         release_due(lot.wallet)
-        PointLot.objects.filter(pk=lot.pk).update(expires_at=timezone.now() - timedelta(days=1))
-        expire_due()
-        self.assertEqual(lot_balances(PointLot.objects.get(pk=lot.pk))["available"], 0)
+        # O lote não envelhece por UPDATE: no PostgreSQL um gatilho proíbe mexer
+        # em lote do ledger. Quem olha lá na frente é a pergunta.
+        expire_due(timezone.now() + timedelta(days=400))
+        self.assertEqual(lot_balances(lot)["available"], 0)
         self.assertEqual(issued_points(self.tenant.pk), 2000)
 
     def test_restore_skipped_when_member_left_the_club(self):
