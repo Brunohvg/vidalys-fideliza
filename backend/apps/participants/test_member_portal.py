@@ -311,7 +311,10 @@ class MemberClubAccessTests(TestCase):
         self.assertNotIn("TEST-PAID-001",str(response.data))
         self.assertNotIn("a"*64,str(response.data))
         self.assertEqual(PointWallet.objects.count(),1)
-        self.assertEqual(PointEvent.objects.count(),3)
+        # 5, não 3: a reserva e o cancelamento acima existem no ledger. Eles
+        # somem do extrato da cliente, não do registro - o ledger continua
+        # imutável e completo, que é o ponto desta linha.
+        self.assertEqual(PointEvent.objects.count(),5)
         # Logout remove o acesso; outro tenant também nunca vê a carteira.
         self.assertEqual(self.api.get(reverse("member-club-me",kwargs={
             "slug":self.other.slug,
