@@ -1,13 +1,14 @@
-import {useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode} from "react";
+import {useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode} from "react";
 import SiteCouponArea,{CouponTicket} from "./SiteCoupon";
 import {formatPhone} from "./phone-mask";
 import {ArrowRight, BookOpen, Cake, CalendarDays, CheckCircle2, CircleHelp, Clock3, Download, Gift, House, KeyRound, ListOrdered, LockKeyhole,
   LogOut, Mail, ScanLine, Share, ShieldCheck, Smartphone, Sparkles, Store, TicketPercent, TriangleAlert, UserRound, X} from "lucide-react";
-import {ApiError, publicEnrollmentApi, type MemberClubPrivate, type MemberClubPublic, type MemberClubReward, type MemberOffer} from "./api";
+import {ApiError, publicEnrollmentApi, type MemberClubPrivate, type MemberClubPublic, type MemberClubReward, type MemberOffer, type MemberReferral} from "./api";
 import {installState, onInstallChange, promptInstall, setupClubApp, type InstallState} from "./club-app";
 import {readableForeground} from "./brand-contrast";
 import {clubSectionForPath, clubSectionPath, clubSlugFromPath, type ClubSection} from "./routes";
 import {MemberMissions, MemberVipCard} from "./MemberOverview";
+import MemberReferralCard from "./MemberReferralCard";
 import "./member-club.css";
 
 /* Meu Clube — página do cliente, pelo protótipo aprovado (MeuClube + Entrar).
@@ -357,6 +358,13 @@ const counterOn=(club:MemberClubPublic,me?:MemberClubPrivate)=>me?.channels?.cou
 function Member({slug,club,me,section,onOpen,onLogout,onChange}:{slug:string;club:MemberClubPublic;me:MemberClubPrivate;
   section:ClubSection;onOpen:(s:ClubSection)=>void;onLogout:()=>void;onChange:(me:MemberClubPrivate)=>void}){
   const [showCounter,setShowCounter] = useState(false);
+  /* O convite é carregado em separado do resto do clube: a loja pode não ter
+     indicação ligada, e nesse caso o cartão simplesmente não existe. */
+  const [invite,setInvite] = useState<MemberReferral|null>(null);
+  const loadInvite = useCallback(()=>{
+    publicEnrollmentApi.clubReferral(slug).then(setInvite).catch(()=>setInvite(null));
+  },[slug]);
+  useEffect(()=>{loadInvite();},[loadInvite]);
   const atCounter = me.redemption_place==="counter";
   const counter = counterOn(club,me);
   const verified = (me.points_status==="verified"||me.points_status==="counter") && typeof me.points_balance==="number";
@@ -435,6 +443,8 @@ function Member({slug,club,me,section,onOpen,onLogout,onChange}:{slug:string;clu
       <ProfileNudge me={me} onOpen={()=>onOpen("profile")}/>
 
       {(me.vip_level||me.vip_next_level)&&<MemberVipCard me={me}/>}
+      {invite&&invite.available&&<MemberReferralCard slug={slug} storeName={club.store_name}
+        data={invite} onUsed={loadInvite}/>}
       {(me.missions||[]).length>0&&<MemberMissions me={me}/>}
 
       <button type="button" className="clb-card clb-link-card" onClick={()=>onOpen("rules")}>

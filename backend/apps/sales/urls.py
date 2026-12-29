@@ -5,6 +5,7 @@ from .views import (ManualSalesView, ManualSaleReviewView, ManualSaleLinkView, P
 from .storefront_views import (StorefrontEarningView, StorefrontProgramView,
                                StorefrontPromoView)
 from .club_tier_views import ClubTiersView, ClubTierDetailView
+from .referral_views import ReferralProgramView
 from .benefit_draft_views import DiscountRewardDraftsView, DiscountRewardDraftDetailView, DiscountRewardPublicationView, PointCampaignDraftsView, PointCampaignDraftDetailView, PointCampaignAudienceView, PointCampaignPublishView, PointCampaignCreditView
 
 urlpatterns = [
