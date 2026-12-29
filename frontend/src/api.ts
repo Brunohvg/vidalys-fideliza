@@ -685,6 +685,10 @@ export const merchantApi = {
   deletePointCampaignDraft:(tenantId:string,id:string)=>
     deleteJson<{deleted:true;id:string}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/"),
+  getReferralProgram:(tenantId:string)=>
+    getJson<ReferralProgram>("/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/referral/"),
+  saveReferralProgram:(tenantId:string,body:ReferralProgramInput)=>
+    writeJson<ReferralProgram>("PUT","/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/referral/",body),
   listClubTiers:(tenantId:string)=>getJson<ClubTierList>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"),
   createClubTier:(tenantId:string,payload:ClubTierInput)=>
@@ -1009,9 +1013,24 @@ export type EmailActionResult = {
   message: string;
 };
 
+export type ReferralProgram={active:boolean;referrer_points:number;friend_points:number;
+  minimum_purchase_cents:number;settled:number;waiting:number;
+  pays_on_first_purchase:true;grants_no_balance:true};
+export type ReferralProgramInput={active:boolean;referrer_points:number;friend_points:number;
+  minimum_purchase_cents:number};
+/** O convite da cliente. available:false quando a loja não ligou a indicação. */
+export type MemberReferral={available:false}|{available:true;code:string;
+  referrer_points:number;friend_points:number;minimum_purchase_cents:number;
+  invited:number;settled:number;points_earned:number;can_use_a_code:boolean};
+
 export const publicEnrollmentApi = {
   club:(slug:string)=>getJson<MemberClubPublic>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/"),
   clubMe:(slug:string)=>getJson<MemberClubPrivate>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/me/"),
+  clubReferral:(slug:string)=>
+    getJson<MemberReferral>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/indicacao/"),
+  clubUseReferral:(slug:string,code:string)=>
+    postJson<{accepted:true;friend_points:number;minimum_purchase_cents:number}>(
+      "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/indicacao/usar/",{code}),
   clubRequestAccess:(slug:string,email:string)=>postJson<{status:"accepted"}>(
     "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/request/",{email}),
   clubConfirmAccess:(slug:string,token:string,remember=false)=>postJson<{authenticated:true}>(

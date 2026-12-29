@@ -6,6 +6,7 @@ import SiteInviteCard from "./SiteInviteCard";
 import StorefrontInvite from "./StorefrontInvite";
 import ClubTierPanel from "./ClubTierPanel";
 import CampaignPanel from "./CampaignPanel";
+import ReferralPanel from "./ReferralPanel";
 import {AlertTriangle,Check,Copy,ExternalLink,FlaskConical,Link2,Pencil,Plus,ShoppingBag,Smartphone,Trash2,X} from "lucide-react";
 import EnrollmentManagement from "./EnrollmentManagement";
 import LoyaltyTrialPanel from "./LoyaltyTrialPanel";
@@ -309,6 +310,7 @@ export default function ProgramHub({tenantId,role,storeSlug,tenantStatus,platfor
   </div>}
 
   {tab==="campanhas"&&<CampaignPanel tenantId={tenantId} canEdit={canEdit}/>}
+  {tab==="participar"&&canEdit&&<ReferralPanel tenantId={tenantId} canEdit={canEdit}/>}
   {tab==="participar"&&<div className="vf-club-tab">
    {platform==="nuvemshop"&&canEdit&&<SiteInviteCard tenantId={tenantId} joinUrl={joinUrl}/>}
    <div className="vf-grid3">

@@ -1,0 +1,51 @@
+/* Indicação: cartão do painel e tela do app do cliente.
+   Arquivo completo e consolidado. */
+
+/* ---------- painel do lojista ---------- */
+
+.rf-counts{display:flex;align-items:center;gap:8px;margin:0 0 4px;padding:8px 12px;
+ border-radius:12px;font-size:13px;font-weight:700;color:var(--vf-ink);
+ background:var(--vf-canvas);border:1px solid var(--vf-border)}
+.rf-counts svg{flex:none;color:var(--vf-ink-soft)}
+.rf-counts b{font-weight:800}
+
+.rf-cost{margin:4px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;
+ font-weight:600;color:var(--vf-ink);
+ background:color-mix(in srgb,var(--vf-primary) 8%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-primary) 24%,transparent)}
+.rf-cost b{font-weight:800}
+
+.rf-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.rf-actions .vf-btn{min-height:44px}
+
+/* ---------- app do cliente ---------- */
+
+.mc-ref-head{display:flex;align-items:center;gap:8px}
+.mc-ref-head svg{flex:none;color:var(--clb-brand)}
+.clb-note.is-ok{display:flex;align-items:flex-start;gap:7px;color:var(--clb-brand-ink);font-weight:700}
+.clb-note.is-ok svg{flex:none;margin-top:2px}
+.clb-note.is-error{color:var(--vf-danger);font-weight:700}
+
+/* O código é o objeto da tela: grande, legível de longe e fácil de ditar. */
+.mc-ref-code{display:flex;align-items:center;justify-content:center;gap:10px;
+ margin:0;padding:18px 16px;border-radius:16px;
+ font:800 30px/1.1 var(--vf-font-display);letter-spacing:.14em;
+ color:var(--clb-brand-ink);background:var(--clb-soft);
+ border:1px dashed var(--clb-brand);word-break:break-all;text-align:center}
+
+.mc-ref-actions{display:flex;flex-wrap:wrap;gap:8px}
+.mc-ref-actions .clb-btn{flex:1 1 160px;justify-content:center;min-height:48px}
+
+.mc-ref-stats{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.mc-ref-stats li{flex:1 1 140px;padding:12px 14px;border-radius:14px;
+ background:var(--vf-surface);border:1px solid var(--clb-border)}
+.mc-ref-stats strong{display:block;font:800 22px var(--vf-font-display);color:var(--clb-brand-ink)}
+.mc-ref-stats span{font-size:12.5px;font-weight:700;color:var(--clb-soft-ink)}
+
+.mc-ref-use{display:flex;flex-direction:column;gap:10px}
+.mc-ref-use input{text-transform:uppercase;letter-spacing:.12em;font-weight:800}
+
+@media(max-width:430px){
+ .mc-ref-code{font-size:26px;letter-spacing:.1em}
+ .mc-ref-actions .clb-btn{flex-basis:100%}
+}

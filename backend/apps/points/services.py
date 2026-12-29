@@ -19,8 +19,9 @@ MAX_CENTS = 100_000_000
 SOURCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,79}$")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,179}$")
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-# "campaign" é bônus sem compra por trás; os demais vêm de uma venda.
-CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow", "campaign"}
+# "campaign" e "referral" são bônus sem compra própria por trás; os demais
+# vêm de uma venda. Ver a constraint point_lot_amount_matches_origin.
+CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow", "campaign", "referral"}
 MOVEMENTS = {
     PointEvent.Kind.ACCRUE: {"pending": +1},
     PointEvent.Kind.RELEASE: {"pending": -1, "available": +1},
