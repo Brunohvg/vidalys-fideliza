@@ -92,9 +92,15 @@ def balances_by_lot(lots):
     cinco mil clientes isso vira dezenas de milhares de consultas numa tela só.
 
     Devolve {lot_id: {"pending": n, "available": n, "reserved": n}}, com zero
-    nos baldes que não têm lançamento. Aceita queryset ou lista de ids.
+    nos baldes que não têm lançamento. Aceita queryset, lista de lotes ou
+    lista de ids - e a chave do resultado é sempre o id, venha o que vier:
+    quem chama lê por `lot.pk`, e uma chave que fosse o objeto não casaria
+    com o id que a consulta devolve.
     """
-    ids = list(lots.values_list("pk", flat=True) if hasattr(lots, "values_list") else lots)
+    if hasattr(lots, "values_list"):
+        ids = list(lots.values_list("pk", flat=True))
+    else:
+        ids = [getattr(lot, "pk", lot) for lot in lots]
     out = {lot_id: {"pending": 0, "available": 0, "reserved": 0} for lot_id in ids}
     if not ids:
         return out

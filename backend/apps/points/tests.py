@@ -238,6 +238,12 @@ class BalancesByLotTests(PointLedgerTest):
             em_bloco = balances_by_lot(lots)
         self.assertEqual(em_bloco, um_a_um)
         self.assertEqual(len(queries), 1)
+        # A chave é sempre o id, mesmo recebendo os lotes como objetos: quem
+        # chama lê por `lot.pk`, e foi assim que o extrato quebrou da primeira vez.
+        self.assertEqual(set(em_bloco), {lot.pk for lot in lots})
+        from .models import PointLot
+        por_queryset = balances_by_lot(PointLot.objects.filter(pk__in=[lot.pk for lot in lots]))
+        self.assertEqual(por_queryset, em_bloco)
 
     def test_lot_without_entries_comes_back_zeroed_instead_of_missing(self):
         """Quem chama soma os três baldes direto, sem conferir se a chave existe."""
