@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from apps.participants.models import ProgramParticipant
 from apps.points.models import PointEvent, PointLot
-from apps.points.services import lot_balances
+from apps.points.services import balances_by_lot
 
 from .models import CounterRedemption, OnlineCoupon, SaleRecord
 from .pilot import RESTORE_RULE, RULE_PREFIX, mode_payload
@@ -60,8 +60,10 @@ def club_results(tenant, *, days=30):
               + _sum(lots.filter(source_reference__in=site_orders), "eligible_amount_cents"))
 
     open_total = {"pending": 0, "available": 0, "reserved": 0}
-    for lot in lots.filter(expires_at__gt=now):
-        for bucket, value in lot_balances(lot).items():
+    # Numa query só: esta varredura é de TODOS os lotes vivos da loja, e uma
+    # consulta por lote faria a tela de resultados crescer junto com a base.
+    for saldo in balances_by_lot(lots.filter(expires_at__gt=now)).values():
+        for bucket, value in saldo.items():
             open_total[bucket] += value
 
     months = []
