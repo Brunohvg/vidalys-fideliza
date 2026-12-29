@@ -79,7 +79,7 @@ class ReferralTests(TestCase):
         ref = f"site:{self._seq:03d}"
         create_pending_lot(
             participant=participant, channel="nuvemshop", source_reference=ref,
-            eligible_amount_cents=cents, points=max(cents // 100, 1), rule_version="v1",
+            eligible_amount_cents=cents, points=max(cents // 100, 1), rule_version="v1-teste",
             paid_at=agora, unlock_at=agora, expires_at=agora + timedelta(days=365),
             verification_digest=hashlib.sha256(ref.encode()).hexdigest())
         return ref
@@ -131,7 +131,7 @@ class ReferralTests(TestCase):
         agora = timezone.now()
         create_pending_lot(
             participant=self.bia, channel="campaign", source_reference="camp:bem-vinda",
-            eligible_amount_cents=0, points=100, rule_version="v1", paid_at=agora,
+            eligible_amount_cents=0, points=100, rule_version="v1-teste", paid_at=agora,
             unlock_at=agora, expires_at=agora + timedelta(days=90),
             verification_digest=hashlib.sha256(b"camp:bem-vinda").hexdigest())
         self.assertIsNotNone(self._invite())
