@@ -294,6 +294,18 @@ class MemberClubAccessTests(TestCase):
         self.assertEqual(response.data["points_pending"],50)
         self.assertEqual(response.data["points_expiring"],100)
         self.assertEqual(len(response.data["transactions"]),3)
+
+        # Reserva e cancelamento de reserva são contabilidade interna do cupom:
+        # não mudam o que a cliente tem, e apareciam como "Pontos reservados — 0"
+        # seguido de "Reserva cancelada — 0", que é ruído com cara de erro.
+        transition_points(lot_id=lot.pk,kind=PointEvent.Kind.RESERVE,amount=40,
+                          idempotency_key="reserve:TEST-PAID-001")
+        transition_points(lot_id=lot.pk,kind=PointEvent.Kind.CANCEL_RESERVE,amount=40,
+                          idempotency_key="unreserve:TEST-PAID-001")
+        again=self.api.get(reverse("member-club-me",kwargs={"slug":self.tenant.slug}))
+        self.assertEqual(len(again.data["transactions"]),3)
+        self.assertNotIn("reserv",str(again.data["transactions"]).lower())
+
         self.assertFalse(response.data["redemption_enabled"])
         self.assertFalse(response.data["orders_verified"])
         self.assertNotIn("TEST-PAID-001",str(response.data))

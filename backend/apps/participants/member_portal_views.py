@@ -87,11 +87,16 @@ def _participant(submission):
     return link.participant if link else None
 
 
+# Reserva e cancelamento de reserva NÃO entram no extrato da cliente: são
+# contabilidade interna do cupom, não mudam o que ela tem, e apareciam como
+# "Pontos reservados — 0" seguido de "Reserva cancelada — 0". Para quem lê,
+# isso é ruído com cara de erro. A reserva viva ela já vê em Trocar, como o
+# cupom que está segurando o saldo.
+INTERNAL_KINDS = (PointEvent.Kind.RESERVE, PointEvent.Kind.CANCEL_RESERVE)
+
 POINT_HISTORY = {
     PointEvent.Kind.ACCRUE: ("Compra registrada", 1),
     PointEvent.Kind.RELEASE: ("Pontos liberados da carência", 0),
-    PointEvent.Kind.RESERVE: ("Pontos reservados", 0),
-    PointEvent.Kind.CANCEL_RESERVE: ("Reserva cancelada", 0),
     PointEvent.Kind.REDEEM: ("Vale usado na loja", -1),
     PointEvent.Kind.REVERSE_PENDING: ("Compra estornada antes da liberação", -1),
     PointEvent.Kind.REVERSE_AVAILABLE: ("Compra estornada após liberação", -1),
@@ -102,8 +107,6 @@ POINT_HISTORY = {
 GIFT_HISTORY = {
     PointEvent.Kind.ACCRUE: ("Crédito da compra", 1),
     PointEvent.Kind.RELEASE: ("Crédito liberado para usar", 0),
-    PointEvent.Kind.RESERVE: ("Crédito reservado no caixa", 0),
-    PointEvent.Kind.CANCEL_RESERVE: ("Reserva devolvida", 0),
     PointEvent.Kind.REDEEM: ("Crédito usado na loja", -1),
     PointEvent.Kind.REVERSE_PENDING: ("Compra estornada antes da liberação", -1),
     PointEvent.Kind.REVERSE_AVAILABLE: ("Compra estornada após liberação", -1),
@@ -146,7 +149,8 @@ def _ledger_snapshot(tenant, participant):
     history = []
     for event in (PointEvent.objects.filter(
         lot__wallet=wallet, lot__tenant=tenant,
-    ).select_related("lot").order_by("-created_at", "-id")[:20]):
+    ).exclude(kind__in=INTERNAL_KINDS)
+     .select_related("lot").order_by("-created_at", "-id")[:20]):
         desc, sign = labels.get(event.kind, ("Movimentação interna", 0))
         if event.kind == PointEvent.Kind.ACCRUE and event.lot.rule_version == RESTORE_RULE:
             desc = ("Crédito" if gift else "Pontos") + " de volta: pedido cancelado"
