@@ -125,6 +125,31 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         with REMOTE, self.assertRaises(CouponUnavailable):
             issue_coupon(self.ana)
 
+    # ---------- O corpo que vai para a Nuvemshop ----------
+
+    def test_payload_is_built_without_blowing_up(self):
+        """O resgate pelo site nunca funcionou, e nenhum teste viu.
+
+        remote_payload usava django.utils.timezone.utc, removido no Django
+        5.0. A AttributeError acontecia dentro do try que cria o cupom, virava
+        "resultado incerto" e a cliente via "estamos confirmando" para sempre.
+
+        Passou despercebido porque _create_remote é mockado em todos os outros
+        testes: o corpo da requisição nunca era construído de verdade. Este
+        teste chama a função direto, que é o único jeito de pegar isso.
+        """
+        from apps.sales.online import remote_payload
+        self.paid("9100", 15776)
+        with REMOTE:
+            coupon = issue_coupon(self.ana)
+        body = remote_payload(coupon)
+        self.assertEqual(body["code"], coupon.code)
+        self.assertEqual(body["type"], "absolute")
+        self.assertEqual(body["max_uses"], 1)
+        self.assertRegex(body["end_date"], r"^\d{4}-\d{2}-\d{2}$")
+        self.assertRegex(body["end_time"], r"^\d{2}:\d{2}$")
+        self.assertEqual(body["value"], f"{coupon.discount_cents / 100:.2f}")
+
     # ---------- Resultado incerto: a reserva só volta com prova de ausência ----------
 
     def uncertain(self):

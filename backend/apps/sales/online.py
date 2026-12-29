@@ -22,7 +22,7 @@ import logging
 import re
 import json
 import secrets
-from datetime import timedelta
+from datetime import timedelta, timezone as utc_clock
 from decimal import Decimal
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -146,7 +146,12 @@ PENDING_MESSAGE = ("Não conseguimos gerar seu cupom agora. Seus pontos continua
 
 
 def remote_payload(coupon):
-    until = coupon.expires_at.astimezone(timezone.utc)
+    # utc_clock.utc, do datetime, e NÃO timezone.utc: aqui `timezone` é o do
+    # Django, que perdeu o atributo utc no Django 5.0. A chamada levantava
+    # AttributeError dentro do try que cria o cupom, virava "resultado
+    # incerto", e o resgate pelo site nunca funcionou em loja nenhuma -
+    # silenciosamente, porque o except engolia o motivo.
+    until = coupon.expires_at.astimezone(utc_clock.utc)
     return {
         "code": coupon.code, "type": "absolute",
         "value": f"{Decimal(coupon.discount_cents) / 100:.2f}",
