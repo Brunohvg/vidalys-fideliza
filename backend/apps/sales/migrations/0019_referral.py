@@ -90,7 +90,7 @@ class Migration(migrations.Migration):
         ),
         migrations.AddIndex(
             model_name="referralcode",
-            index=models.Index(fields=["tenant", "code"], name="sales_refco_tenant__9f1a2b_idx"),
+            index=models.Index(fields=["tenant", "code"], name="sales_refer_tenant__87a1d8_idx"),
         ),
         migrations.AddConstraint(
             model_name="referral",
@@ -106,6 +106,6 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="referral",
             index=models.Index(fields=["tenant", "referrer", "status"],
-                               name="sales_refer_tenant__3c7d4e_idx"),
+                               name="sales_refer_tenant__9ac818_idx"),
         ),
     ]
