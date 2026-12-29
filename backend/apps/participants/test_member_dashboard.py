@@ -134,6 +134,7 @@ class ClubReadOnlyDashboardTests(TestCase):
         """Sem faixa cadastrada não há nível nem promessa de nível."""
         self.assertEqual(_member_vip_snapshot(self.tenant, self.participant), {
             "vip_level": None, "vip_next_level": None, "vip_progress_percent": None,
+            "vip_multiplier_bps": None,
         })
 
     def _sale(self, cents, *, days_ago):
