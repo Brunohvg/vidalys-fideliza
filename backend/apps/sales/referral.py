@@ -65,6 +65,26 @@ def referrer_for(tenant_id, code):
     return found.participant
 
 
+# Canais que nascem de um bônus, não de uma compra: um crédito de campanha ou a
+# própria indicação não fazem de ninguém cliente da casa.
+BONUS_CHANNELS = ("campaign", "referral")
+
+
+def is_new_customer(tenant_id, participant):
+    """Ela ainda não comprou nesta loja, por nenhum caminho.
+
+    O balcão deixa SaleRecord; o site credita direto no ledger, sem SaleRecord
+    nenhum. Olhar só as vendas de balcão fazia a loja pagar indicação por uma
+    cliente que já comprava no site há meses - exatamente quem o programa não
+    deveria pagar. Os dois sinais juntos cobrem os dois caminhos.
+    """
+    if SaleRecord.objects.filter(tenant_id=tenant_id, participant=participant).exists():
+        return False
+    return not (PointLot.objects
+                .filter(tenant_id=tenant_id, wallet__participant=participant)
+                .exclude(channel__in=BONUS_CHANNELS).exists())
+
+
 def register(*, tenant_id, code, friend):
     """Guarda o convite. Não paga nada: o pagamento é na primeira compra.
 
@@ -79,7 +99,7 @@ def register(*, tenant_id, code, friend):
     if referrer is None or referrer.pk == friend.pk:
         return None
     # Quem já comprou aqui não é indicada: é cliente da casa.
-    if SaleRecord.objects.filter(tenant_id=tenant_id, participant=friend).exists():
+    if not is_new_customer(tenant_id, friend):
         return None
     try:
         with transaction.atomic():
