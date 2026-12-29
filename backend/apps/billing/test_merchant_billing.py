@@ -43,14 +43,21 @@ class MerchantBillingTests(StoreFixture, TestCase):
     def test_the_screen_is_told_payment_is_not_automatic(self):
         """A tela não pode fingir que cobra sozinha enquanto não cobra."""
         response = self.client.get(self.plans_url)
-        self.assertEqual(response.data["payment"], {"automatic": False, "how": "pix_manual"})
+        self.assertEqual(response.data["payment"],
+                         {"automatic": False, "how": "pix_manual", "methods": []})
 
     # Cartão exige token E segredo: meia configuração não liga a cobrança.
     @override_settings(FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste",
                        FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="segredo-de-teste")
     def test_with_a_card_credential_the_screen_says_so(self):
         response = self.client.get(self.plans_url)
-        self.assertEqual(response.data["payment"], {"automatic": True, "how": "card"})
+        # 'card' deixou de ser verdade: com credencial a tela oferece os três
+        # meios, e o que muda entre eles é renovar sozinho ou não.
+        pagamento = response.data["payment"]
+        self.assertTrue(pagamento["automatic"])
+        self.assertEqual(pagamento["how"], "mercadopago")
+        self.assertEqual({m["id"]: m["renews"] for m in pagamento["methods"]},
+                         {"card": True, "pix": False, "boleto": False})
 
     def test_first_choice_starts_a_trial_without_a_card(self):
         response = self.client.post(self.choose_url, {"plan_code": "pro"}, format="json")
