@@ -21,13 +21,19 @@ class EmailRuleTests(SimpleTestCase):
             self.assertEqual(merchant_email(raw), expected)
             self.assertEqual(customer_email(raw), expected)
 
-    def test_control_characters_are_refused_on_both_paths(self):
+    def test_control_characters_inside_are_refused_on_both_paths(self):
         """A assimetria original: a cliente aceitava o que o lojista recusava."""
-        for raw in ("joana\n@example.com", "joana@example.com\r", "a\tb@example.com"):
+        for raw in ("joana\n@example.com", "a\tb@example.com", "jo\x00ana@example.com"):
             with self.assertRaises(ValidationError):
                 merchant_email(raw)
             with self.assertRaises(ValueError):
                 customer_email(raw)
+
+    def test_whitespace_around_the_address_is_just_trimmed(self):
+        """Controle NA BORDA some no strip e o e-mail é válido. É o certo:
+        recusar aqui rejeitaria quem colou o endereço com quebra de linha."""
+        self.assertEqual(merchant_email("joana@example.com\r\n"), "joana@example.com")
+        self.assertEqual(customer_email("\t joana@example.com "), "joana@example.com")
 
     def test_each_path_keeps_its_own_exception_type(self):
         """Delegar não pode mudar o contrato de quem já chama."""
