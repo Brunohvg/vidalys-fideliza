@@ -69,33 +69,17 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
   :both?"Ativado. Pedidos do site contam sozinhos; confirme as vendas do balcão em Vendas → Conferir."
   :"Ativado. Confirme as próximas vendas em Vendas → Conferir.";
  const rewardsCount=siteOnly?(state.site_rewards??0):state.counter_rewards;
- return <section id="vf-pilot-card" className="vf-card ss-section ss-pilot" aria-labelledby="ss-pilot-title">
-  <div className="vf-card-head"><div><h2 id="ss-pilot-title" className="vf-h2">{siteOnly?(gift?"Giftback no site":"Pontos no site"):gift?"Giftback no balcão":"Pontos no balcão"}</h2>
+ /* Dois cartoes, um assunto cada. Eram um so, que fazia seis trabalhos:
+    aviso de modo teste, os tres passos, consumo do orcamento, saude da
+    conexao, as chaves de canal e os tetos. Quem procurava "onde o clube
+    funciona" tinha de passar pelo orcamento, e vice-versa. */
+ return <>
+ <section id="vf-pilot-card" className="vf-card ss-section ss-pilot" aria-labelledby="ss-pilot-title">
+  <div className="vf-card-head"><div><h2 id="ss-pilot-title" className="vf-h2">Onde o clube funciona</h2>
    <span className="vf-muted vf-small">Ligue quando quiser começar. Pausar congela tudo na hora, sem apagar saldos.</span></div>
    <span className={"vf-chip "+(state.active?"is-ok":"is-gold")}>{state.active?"Ativo":"Pausado"}</span></div>
 
   {op&&<OperationBanner op={op}/>}
-
-  {siteOnly?<ol className="ss-pilot-steps">
-   <li><b>A cliente compra no site</b> com o e-mail do clube.</li>
-   <li><b>Pedido pago conta sozinho</b>, sem conferir: {gift?"o crédito entra":"os pontos entram"} em carência e saem se o pedido for cancelado.</li>
-   <li><b>Ela usa no site</b> com o cupom único do Meu Clube.</li>
-  </ol>:<ol className="ss-pilot-steps">
-   <li><b>Balcão registra</b> a venda com o celular da cliente.</li>
-   <li><b>Você confirma</b> em Vendas → Conferir. Só então {gift?"o crédito entra":"os pontos entram"}, em carência.</li>
-   <li><b>A cliente usa no caixa:</b> o vendedor aplica {gift?"o crédito":"o vale"} e o desconto sai na mesma compra.</li>
-  </ol>}
-
-  <div className="ss-pilot-budget">
-   {/* O lojista digita o orçamento em REAIS, logo abaixo. Mostrar o consumo
-       em pontos punha "1.871 de 50.000" acima de "Orçamento total (R$) 500":
-       o mesmo número em duas moedas, na mesma tela. O destaque passa a ser a
-       unidade que ele escolheu; os pontos ficam no detalhe. */}
-   <div className="ss-pilot-line"><span>{gift?"Crédito emitido":"Orçamento usado"}</span><strong>{`${money(state.issued_points)} de ${money(budgetNow)}`}</strong></div>
-   <div className="ss-pilot-bar" role="progressbar" aria-label="Orçamento usado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}>
-    <i style={{width:Math.max(used,2)+"%"}}/></div>
-   <span className="vf-muted vf-small">{gift?"":`São ${pts(state.issued_points)} pontos de ${pts(budgetNow)}. `}Ao atingir o orçamento, novas vendas são conferidas sem gerar {unit}.</span>
-  </div>
 
   {state.notices&&<p className="ss-pilot-mail"><Mail size={16} aria-hidden="true"/>
    <span><b>Avisos automáticos por e-mail:</b> “{gift?"seu crédito liberou":"seus pontos liberaram"}” e “vence em 5 dias”, só para quem confirmou o e-mail e aceitou novidades
@@ -124,6 +108,24 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
      onClick={()=>void save({counter_enabled:!counter},counter?"Balcão desligado: o clube segue só no site.":"Balcão ligado.")}><span aria-hidden="true"/></button></li>
   </ul>}
 
+ </section>
+
+ <section className="vf-card ss-section ss-pilot" aria-labelledby="ss-budget-title">
+  <div className="vf-card-head"><div><h2 id="ss-budget-title" className="vf-h2">Quanto o clube pode gastar</h2>
+   <span className="vf-muted vf-small">O teto vale por venda; o orçamento, para tudo somado. Nenhum nível fura os dois.</span></div></div>
+
+  <div className="ss-pilot-budget">
+   {/* O lojista digita o orçamento em REAIS, logo abaixo. Mostrar o consumo
+       em pontos punha "1.871 de 50.000" acima de "Orçamento total (R$) 500":
+       o mesmo número em duas moedas, na mesma tela. O destaque passa a ser a
+       unidade que ele escolheu; os pontos ficam no detalhe. */}
+   <div className="ss-pilot-line"><span>{gift?"Crédito emitido":"Orçamento usado"}</span><strong>{`${money(state.issued_points)} de ${money(budgetNow)}`}</strong></div>
+   <div className="ss-pilot-bar" role="progressbar" aria-label="Orçamento usado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}>
+    <i style={{width:Math.max(used,2)+"%"}}/></div>
+   <span className="vf-muted vf-small">{gift?"":`São ${pts(state.issued_points)} pontos de ${pts(budgetNow)}. `}Ao atingir o orçamento, novas vendas são conferidas sem gerar {unit}.</span>
+  </div>
+
+
   {owner?<>
    <div className="vf-grid2 ss-pilot-limits">
     <label className="vf-field is-compact">Teto por venda (R$)
@@ -145,7 +147,8 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
       <CirclePlay size={18}/> {activateLabel}</button>}
    </div>
   </>:<p className="vf-note"><ShieldCheck size={16}/> Só o proprietário ativa, pausa ou muda os tetos.</p>}
- </section>;
+ </section>
+ </>;
 }
 
 /* Teste x comercial em linguagem de lojista: quanto pode sair no máximo e o que falta. */
