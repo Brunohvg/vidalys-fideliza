@@ -24,6 +24,30 @@ from .models import Plan, Subscription
 
 TRIAL_DAYS = 14
 
+# Cartão renova sozinho; Pix e boleto compram um mês. Essa diferença não é
+# detalhe de implementação: é o que o lojista precisa ler antes de escolher.
+METHODS = {
+    "card": {"label": "Cartão", "renews": True,
+             "note": "Renova sozinho todo mês. Dá para cancelar quando quiser."},
+    "pix": {"label": "Pix", "renews": False,
+            "note": "Paga um mês. No mês seguinte você paga de novo."},
+    "boleto": {"label": "Boleto", "renews": False,
+               "note": "Paga um mês, e compensa em até 3 dias úteis."},
+}
+
+
+def _payment_options(tenant):
+    """O que a tela pode oferecer hoje, e a verdade sobre cada meio.
+
+    Sem credencial completa no ambiente não há meio nenhum: oferecer botão que
+    não cobra é pior que não ter botão, e a loja seguiria no Pix conferido à
+    mão, que funciona.
+    """
+    if not mercadopago.configured():
+        return {"automatic": False, "how": "pix_manual", "methods": []}
+    return {"automatic": True, "how": "mercadopago",
+            "methods": [{"id": key, **value} for key, value in METHODS.items()]}
+
 
 def _member(request, tenant_id, *, editing=False):
     member = (TenantMembership.objects.filter(tenant_id=tenant_id, user=request.user)
@@ -59,8 +83,7 @@ class BillingPlansView(APIView):
             # aparece quando há credencial no ambiente E o plano foi publicado
             # no Mercado Pago: oferecer botão que não cobra seria pior que não
             # ter botão.
-            "payment": {"automatic": mercadopago.configured(),
-                        "how": "card" if mercadopago.configured() else "pix_manual"},
+            "payment": _payment_options(member.tenant),
         })
 
 
@@ -100,4 +123,53 @@ class BillingChooseView(APIView):
             subscription.save(update_fields=["plan", "note", "updated_at"])
 
         return Response({"subscription": snapshot(member.tenant),
-                         "payment": {"automatic": False, "how": "pix_manual"}})
+                         "payment": _payment_options(member.tenant)})
+
+
+class BillingPayView(APIView):
+    """O link para pagar. Não marca nada como pago: quem confirma é o webhook.
+
+    Existia um vazio aqui que ninguém tinha notado: o link de assinatura já
+    estava escrito em `mercadopago.subscribe_link`, mas nenhuma rota o
+    devolvia. Na prática o lojista não conseguia pagar pelo painel por meio
+    nenhum - a tela só dizia que a cobrança era Pix conferido à mão.
+    """
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request, tenant_id):
+        member = _member(request, tenant_id, editing=True)
+        if member is None:
+            return Response({"detail": "Loja não encontrada."}, status=404)
+        if member is False:
+            return Response({"detail": "Só o dono ou um administrador paga a assinatura."},
+                            status=403)
+        if not mercadopago.configured():
+            return Response({"detail": "A cobrança automática ainda não está ligada."},
+                            status=409)
+
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {"plan_code", "method"}:
+            return Response({"detail": "Dados do pagamento inválidos."}, status=400)
+        method = str(data.get("method") or "")
+        if method not in METHODS:
+            return Response({"detail": "Escolha cartão, Pix ou boleto."}, status=400)
+
+        subscription = Subscription.objects.filter(tenant=member.tenant).first()
+        code = data.get("plan_code") or (subscription.plan.code if subscription else "")
+        plan = Plan.objects.filter(code=code, active=True).first()
+        if plan is None:
+            return Response({"detail": "Escolha um plano antes de pagar."}, status=404)
+
+        try:
+            if method == "card":
+                link = mercadopago.subscribe_link(plan)
+            else:
+                link = mercadopago.one_off_link(plan, method=method,
+                                                tenant_id=member.tenant_id)
+        except mercadopago.MercadoPagoError as erro:
+            # A mensagem do módulo já é em português e não carrega dado do
+            # pagador - foi escrita para ser mostrada.
+            return Response({"detail": str(erro)}, status=502)
+        return Response({"checkout_url": link, "method": method,
+                         "renews": method == "card"})

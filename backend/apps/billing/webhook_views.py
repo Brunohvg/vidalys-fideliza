@@ -13,6 +13,7 @@ separada do resto:
    se uma loja está paga.
 """
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -25,6 +26,10 @@ from . import intents, mercadopago
 from .models import BillingEvent, Subscription
 
 logger = logging.getLogger(__name__)
+
+# Quanto um pagamento avulso compra. Pix e boleto não renovam sozinhos: cada
+# pagamento é um mês, e o lojista volta a pagar no mês seguinte.
+ONE_OFF_CYCLE = timedelta(days=30)
 
 # Como o Mercado Pago chama o estado da assinatura, e como ele vira o nosso.
 PREAPPROVAL_STATE = {
@@ -108,6 +113,16 @@ class MercadoPagoWebhookView(APIView):
                               external_reference=preapproval_id).first())
             if ligada is not None:
                 return ligada
+        if topic == "payment":
+            # Pix ou boleto: não há assinatura no Mercado Pago, há um pagamento
+            # avulso carimbado com a loja. A referência vem da API, não do
+            # corpo do aviso - quem só conhece o id não escolhe loja.
+            tenant_id = mercadopago.tenant_from_reference(
+                resource.get("external_reference"))
+            if not tenant_id:
+                return None
+            return (Subscription.objects.select_for_update()
+                    .filter(tenant_id=tenant_id).first())
         if topic != "subscription_preapproval":
             return None
         intent = intents.match_for(
@@ -149,6 +164,21 @@ class MercadoPagoWebhookView(APIView):
                 # Cobrança que não passou. Quem decide o bloqueio é o
                 # preapproval; aqui só registramos para não inventar estado.
                 pass
+        elif topic == "payment":
+            if str(resource.get("status") or "") == "approved":
+                # Um ciclo comprado. Conta a partir do fim do período atual,
+                # não de hoje: quem paga o Pix adiantado não perde os dias que
+                # ainda tinha. E provedor passa a ser Mercado Pago, porque é
+                # ele quem confirmou - 'manual' era para o Pix conferido à mão,
+                # e este não é conferido à mão.
+                agora = timezone.now()
+                base = subscription.current_period_end
+                if base is None or base < agora:
+                    base = agora
+                subscription.current_period_end = base + ONE_OFF_CYCLE
+                subscription.state = Subscription.State.ACTIVE
+                subscription.canceled_at = None
+                subscription.provider = Subscription.Provider.MERCADOPAGO
 
         subscription.save()
         event.subscription = subscription

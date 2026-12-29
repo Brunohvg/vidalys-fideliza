@@ -1,14 +1,19 @@
 import {useEffect,useState} from "react";
 import {AlertTriangle,Check,CircleDollarSign} from "lucide-react";
-import {ApiError,merchantApi,type BillingPlan,type BillingView} from "./api";
+import {ApiError,merchantApi,type BillingPlan,type BillingView,type PaymentMethod} from "./api";
 import "./vf-ui.css";
 import "./billing-plans.css";
 
 /* Assinatura do lojista.
-   A tela diz em voz alta que a cobrança ainda é Pix conferido à mão. Enquanto
-   não existe adaptador de cobrança, uma tela com botão "assinar agora" que não
-   cobra nada seria uma vitrine mentirosa — e o lojista descobriria no dia em
-   que o acesso não fosse suspenso, ou pior, no dia em que fosse.
+   Quando não há credencial de cobrança no ambiente, a tela diz em voz alta que
+   é Pix conferido à mão: botão "assinar agora" que não cobra nada seria uma
+   vitrine mentirosa — e o lojista descobriria no dia em que o acesso não fosse
+   suspenso, ou pior, no dia em que fosse.
+
+   Com credencial, aparecem os três meios. A diferença entre eles não é detalhe
+   de implementação e vai escrita em cada botão: cartão renova sozinho, Pix e
+   boleto compram um mês e pedem o próximo. Esconder isso faria o lojista
+   descobrir no dia em que o clube parasse.
 
    Escolher plano aqui NÃO desbloqueia nada: o backend recusa mexer no estado da
    assinatura. Loja em atraso que troca de plano continua em atraso. */
@@ -40,15 +45,32 @@ export default function BillingPlans({tenantId,canEdit}:{tenantId:string;canEdit
     setBusy(plan.code);setError("");setDone("");
     try{
       await merchantApi.chooseBillingPlan(tenantId,plan.code);
-      setDone(`Plano ${plan.name} registrado. Vamos te enviar o Pix para confirmar.`);
+      setDone(data?.payment.automatic
+        ? `Plano ${plan.name} registrado. Agora escolha como pagar.`
+        : `Plano ${plan.name} registrado. Vamos te enviar o Pix para confirmar.`);
       await load();
     }catch(cause){
       setError(cause instanceof ApiError?cause.message:"Não foi possível registrar o plano agora.");
     }finally{ setBusy(""); }
   };
 
+  const pay=async(method:PaymentMethod)=>{
+    if(!current) return;
+    setBusy("pay:"+method.id);setError("");setDone("");
+    try{
+      const {checkout_url}=await merchantApi.payBillingPlan(tenantId,current,method.id);
+      // Mesma aba: o checkout volta para esta tela pelas back_urls, e abrir em
+      // aba nova esbarra em bloqueador de pop-up bem na hora de pagar.
+      window.location.assign(checkout_url);
+    }catch(cause){
+      setError(cause instanceof ApiError?cause.message:"Não foi possível abrir o pagamento agora.");
+      setBusy("");
+    }
+  };
+
   const sub=data?.subscription;
   const current=sub?.plan?.code??null;
+  const methods=data?.payment.methods??[];
 
   return (
     <section className="vf-screen bp" aria-labelledby="bp-title">
@@ -83,6 +105,28 @@ export default function BillingPlans({tenantId,canEdit}:{tenantId:string;canEdit
           <span className={"vf-chip "+(sub.grants_allowed?"is-ok":"is-danger")}>
             {sub.grants_allowed?"Concedendo crédito":"Crédito novo pausado"}
           </span>
+        </div>
+      )}
+
+      {current && methods.length>0 && (
+        <div className="vf-card bp-pay">
+          <h2 className="bp-pay-title">Como você quer pagar</h2>
+          <p className="vf-muted vf-small">
+            O pagamento abre no Mercado Pago. O cartão nunca passa por nós.
+          </p>
+          <div className="bp-pay-grid">
+            {methods.map(method=>(
+              <button key={method.id} type="button" className="vf-btn bp-pay-opt"
+                      disabled={!canEdit||busy.startsWith("pay:")}
+                      aria-busy={busy==="pay:"+method.id}
+                      onClick={()=>void pay(method)}>
+                <span className="bp-pay-label">
+                  {busy==="pay:"+method.id?"Abrindo…":method.label}
+                </span>
+                <span className="bp-pay-note">{method.note}</span>
+              </button>
+            ))}
+          </div>
         </div>
       )}
 

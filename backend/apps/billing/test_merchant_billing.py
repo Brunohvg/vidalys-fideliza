@@ -3,15 +3,23 @@
 Se trocar de plano reabrisse uma loja em atraso, a regra de cobrança inteira
 viraria enfeite: bastaria trocar de plano para voltar a conceder crédito.
 """
+from unittest import mock
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.billing import mercadopago
 from apps.billing.models import Plan, Subscription
 from apps.sales.test_online_redemption import FLAGS, StoreFixture
 from apps.tenants.models import TenantMembership
+
+
+CONFIG = dict(FLAGS, FIDELIZA_MERCADOPAGO_ACCESS_TOKEN="token-de-teste",
+              FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="segredo-de-teste",
+              FIDELIZA_SITE_URL="https://fideliza.example")
 
 
 @override_settings(**FLAGS)
@@ -95,3 +103,57 @@ class MerchantBillingTests(StoreFixture, TestCase):
         self.assertEqual(self.client.post(self.choose_url, {"plan_code": "pro", "state": "active"},
                                           format="json").status_code, 400)
         self.assertFalse(Subscription.objects.filter(tenant=self.tenant).exists())
+
+
+@override_settings(**CONFIG)
+class PayEndpointTests(StoreFixture, TestCase):
+    """O link de pagamento. Esta rota não marca nada como pago - quem paga é o webhook."""
+
+    def setUp(self):
+        super().setUp()
+        self.plan = Plan.objects.get(code="pro")
+        Subscription.objects.create(tenant=self.tenant, plan=self.plan,
+                                    state=Subscription.State.TRIALING)
+        TenantMembership.objects.create(tenant=self.tenant, user=self.owner,
+                                        role=TenantMembership.Role.OWNER)
+        self.url = reverse("billing-pay", args=[self.tenant.pk])
+        self.client = APIClient()
+        self.client.force_authenticate(self.owner)
+
+    def test_pix_opens_a_checkout_and_pays_nothing_yet(self):
+        with mock.patch.object(mercadopago, "one_off_link",
+                               return_value="https://www.mercadopago.com.br/checkout/x") as link:
+            resposta = self.client.post(self.url, {"method": "pix"},
+                                        content_type="application/json")
+        self.assertEqual(resposta.status_code, 200)
+        self.assertFalse(resposta.json()["renews"])            # Pix não renova sozinho
+        self.assertEqual(link.call_args.kwargs["tenant_id"], self.tenant.pk)
+        sub = Subscription.objects.get(tenant=self.tenant)
+        self.assertIsNone(sub.current_period_end)              # abrir checkout não paga
+        self.assertEqual(sub.state, Subscription.State.TRIALING)
+
+    def test_card_says_it_renews(self):
+        with mock.patch.object(mercadopago, "subscribe_link",
+                               return_value="https://www.mercadopago.com.br/checkout/y"):
+            resposta = self.client.post(self.url, {"method": "card"},
+                                        content_type="application/json")
+        self.assertTrue(resposta.json()["renews"])
+
+    def test_an_unknown_method_is_refused(self):
+        resposta = self.client.post(self.url, {"method": "cheque"},
+                                    content_type="application/json")
+        self.assertEqual(resposta.status_code, 400)
+
+    def test_someone_from_another_store_gets_nothing(self):
+        outro = get_user_model().objects.create_user(username="forasteiro-pay")
+        self.client.force_authenticate(outro)
+        self.assertEqual(self.client.post(self.url, {"method": "pix"},
+                                          content_type="application/json").status_code, 404)
+
+    @override_settings(FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET="")
+    def test_without_full_credentials_the_screen_offers_nothing(self):
+        """Meia configuração vale como nenhuma: botão que não cobra é pior que nenhum botão."""
+        self.assertEqual(self.client.post(self.url, {"method": "pix"},
+                                          content_type="application/json").status_code, 409)
+        planos = self.client.get(reverse("billing-plans", args=[self.tenant.pk]))
+        self.assertEqual(planos.json()["payment"]["methods"], [])
