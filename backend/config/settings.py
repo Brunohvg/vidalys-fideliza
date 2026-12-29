@@ -210,6 +210,12 @@ CELERY_BEAT_SCHEDULE = {
         "task": "sales.pilot_wallet_scan",
         "schedule": crontab(minute=20),
     },
+    # Vencimento dos pontos: escreve no ledger o que a validade já tirava do saldo.
+    # De madrugada, fora de qualquer pico, e idempotente - repetir não baixa duas vezes.
+    "points-expire-due-lots-daily": {
+        "task": "points.expire_due_lots",
+        "schedule": crontab(hour=4, minute=40),
+    },
     # Resumo mensal do lojista: o que o clube devolveu nos últimos 30 dias.
     # Dia 1, fora do pico; a própria tarefa não repete no mesmo mês.
     "sales-club-monthly-summary": {

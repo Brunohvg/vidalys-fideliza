@@ -205,3 +205,15 @@ def send_club_summary(self, tenant_id: str, event_id=None):
         return "sent"
     except Exception as exc:
         return retry_or_fail(self, event_id, exc)
+
+
+@shared_task(name="points.expire_due_lots", ignore_result=True)
+def expire_due_lots():
+    """Escreve no ledger a expiração dos lotes vencidos.
+
+    O saldo da cliente já ignorava lote vencido, então nada muda no número que
+    ela vê. O que muda é o extrato dela passar a dizer por que o número caiu, e
+    o relatório do lojista parar de marcar zero expirado para sempre.
+    """
+    from apps.points.expiry import expire_due
+    return expire_due()
