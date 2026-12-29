@@ -325,15 +325,20 @@ def issue_coupon(participant, *, reward_id=None, opener=None):
         coupon.save(update_fields=["allocations", "audit"])
     try:
         remote_id, url = _create_remote(coupon, opener=opener)
-    except Exception:
+    except Exception as failure:
         # Timeout ou resposta perdida NÃO provam que o cupom não existe: a reserva fica.
+        reason = type(failure).__name__
+        status = getattr(failure, "status", None)
         with transaction.atomic():
             coupon = OnlineCoupon.objects.select_for_update().get(pk=coupon.pk)
             if coupon.state == OnlineCoupon.State.ISSUING:
                 coupon.state = OnlineCoupon.State.UNCERTAIN
-                _audit(coupon, "create_uncertain")
+                _audit(coupon, "create_uncertain", reason=reason, status=status)
                 coupon.save(update_fields=["state", "audit"])
-        logger.warning("online_coupon create_uncertain tenant=%s", tenant.pk)
+        # O motivo e o código HTTP entram no log; corpo e token, nunca. Sem
+        # isso, escopo faltando e queda de rede são a mesma linha.
+        logger.warning("online_coupon create_uncertain tenant=%s cupom=%s motivo=%s http=%s",
+                       tenant.pk, coupon.pk, reason, status)
         raise CouponPending("Estamos confirmando seu cupom com a loja. Seu saldo continua guardado; "
                             "volte em alguns minutos.")
     with transaction.atomic():

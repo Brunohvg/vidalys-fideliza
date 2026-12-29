@@ -138,6 +138,30 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
     def age(self, coupon, minutes=11):
         OnlineCoupon.objects.filter(pk=coupon.pk).update(created_at=timezone.now() - timedelta(minutes=minutes))
 
+    def test_uncertain_coupon_records_why_it_failed(self):
+        """Sem o motivo, escopo faltando e queda de rede viram a mesma linha.
+
+        O lojista fica com cupons presos em "confirmando" e ninguém consegue
+        dizer por quê, que foi exatamente o que aconteceu na loja de teste.
+        """
+        from apps.nuvemshop.coupon_client import CouponRemoteError
+        self.paid("9002", 15776)
+        with mock.patch("apps.sales.online._create_remote",
+                        side_effect=CouponRemoteError("recusado", status=401)), \
+                self.assertRaises(CouponPending):
+            issue_coupon(self.ana)
+        entry = OnlineCoupon.objects.get().audit[-1]
+        self.assertEqual(entry["event"], "create_uncertain")
+        self.assertEqual(entry["reason"], "CouponRemoteError")
+        self.assertEqual(entry["status"], "401")
+
+    def test_network_failure_records_no_http_code(self):
+        """Timeout não tem código HTTP, e inventar um seria pior que não ter."""
+        coupon = self.uncertain()
+        entry = coupon.audit[-1]
+        self.assertEqual(entry["reason"], "TimeoutError")
+        self.assertEqual(entry["status"], "None")
+
     def test_lost_response_keeps_reservation_and_hides_code(self):
         coupon = self.uncertain()
         self.assertEqual(coupon.state, "uncertain")
