@@ -40,6 +40,8 @@ test("Recursos explicam o que já funciona e o que ainda está planejado",async(
   await page.goto("/conhecer/recursos");
   await expect(page.getByRole("heading",{name:"Clube com a marca da sua loja"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Pontos e descontos resgatáveis"})).toBeVisible();
-  await expect(page.getByText("Planejado",{exact:true})).toBeVisible();
+  // "Planejado" era rótulo nosso; o lojista lê "Em breve". O teste segue
+  // exigindo que o que não existe apareça marcado como não existe.
+  await expect(page.getByText("Em breve",{exact:true}).first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 });
