@@ -390,8 +390,8 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         centavo de desconto tivesse saído da loja.
         """
         from .pilot import issued_points
-        self.paid("9001", 50000)                                            # R$ 500 -> 5.000 pontos
-        self.assertEqual(issued_points(self.tenant.pk), 5000)
+        self.paid("9001", 50000)                                            # R$ 500, no teto de R$ 20
+        self.assertEqual(issued_points(self.tenant.pk), 2000)
         handle_order(tenant=self.tenant, order={}, order_id="9001",
                      status=SaleRecord.OrderStatus.CANCELLED, total_cents=50000)
         self.assertEqual(issued_points(self.tenant.pk), 0)                  # orçamento inteiro de volta
@@ -404,7 +404,7 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         """
         from apps.points.expiry import expire_due
         from .pilot import issued_points, release_due
-        self.paid("9001", 20000)                                            # R$ 200 -> 2.000 pontos
+        self.paid("9001", 20000)                                            # R$ 200, tambem no teto
         lot = PointLot.objects.get(source_reference="site:9001")
         release_due(lot.wallet)
         PointLot.objects.filter(pk=lot.pk).update(expires_at=timezone.now() - timedelta(days=1))
