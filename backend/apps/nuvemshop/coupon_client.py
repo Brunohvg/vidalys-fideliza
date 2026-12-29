@@ -16,7 +16,18 @@ from .order_readonly import safe_id
 
 
 class CouponRemoteError(RuntimeError):
-    pass
+    """Falha ao falar com a Nuvemshop sobre um cupom.
+
+    Carrega o código HTTP quando houve um, e só ele. Sem o código, 401 por
+    escopo faltando e timeout de rede ficam idênticos no log, e o lojista
+    passa dias com cupons presos em "confirmando" sem ninguém saber por quê.
+    Corpo da resposta e token nunca entram aqui: o código basta para
+    diagnosticar e não carrega dado de ninguém.
+    """
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -45,9 +56,12 @@ def _transport(*, store_id, token, agent, method, path, payload=None, opener=Non
                 raise CouponRemoteError("Resposta do cupom excede limite")
             status = response.status
             if status not in (200, 201):
-                raise CouponRemoteError("HTTP inesperado ao consultar cupom")
+                raise CouponRemoteError("HTTP inesperado ao consultar cupom", status=status)
             return json.loads(result, parse_float=str)
-    except (HTTPError, URLError, TimeoutError, OSError):
+    except HTTPError as error:
+        raise CouponRemoteError("Resultado de operação Nuvemshop requer conferência",
+                                status=getattr(error, "code", None)) from None
+    except (URLError, TimeoutError, OSError):
         raise CouponRemoteError("Resultado de operação Nuvemshop requer conferência") from None
     except (ValueError, UnicodeError):
         raise CouponRemoteError("Resposta de cupom inválida") from None
