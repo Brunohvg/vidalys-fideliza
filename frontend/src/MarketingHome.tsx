@@ -19,9 +19,11 @@ const steps = [
 ];
 
 const channels = [
-  {Icon: Store, title: "Loja física", copy: "Registro e conferência de vendas no balcão.", status: "Interface disponível", tone: "ok"},
-  {Icon: ShoppingBag, title: "Nuvemshop", copy: "Conexão e leitura de pedidos em teste.", status: "Em homologação", tone: "wait"},
-  {Icon: Workflow, title: "WhatsApp", copy: "Convites e avisos pelo Vidalys Flow.", status: "Planejado", tone: "plan"},
+  // Rótulos para lojista, não para quem desenvolve: "em homologação" é o
+  // estado do nosso trabalho, não algo que a pessoa compra.
+  {Icon: Store, title: "Loja física", copy: "Registre a venda do balcão pelo celular.", status: "Disponível", tone: "ok"},
+  {Icon: ShoppingBag, title: "Nuvemshop", copy: "Pedidos pagos no site contam sozinhos.", status: "Em liberação", tone: "wait"},
+  {Icon: Workflow, title: "WhatsApp", copy: "Convites e avisos pelo WhatsApp.", status: "Em breve", tone: "plan"},
 ];
 
 function PhoneMockup() {

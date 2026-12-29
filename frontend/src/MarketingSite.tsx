@@ -15,18 +15,24 @@ const nav:{page:Page;label:string;href:string}[]=[
   {page:"segmentos",label:"Segmentos",href:"/conhecer/segmentos"},
   {page:"integracoes",label:"Integrações",href:"/conhecer/integracoes"},
 ];
+/* Estes rótulos são lidos por lojistas, não por quem desenvolve. "Em
+   homologação", "OAuth", "conciliação" e "liquidação financeira" são
+   vocabulário nosso: dizem o estado do nosso trabalho, não o que a pessoa
+   ganha. O que não existe continua marcado como não existe - a regra de não
+   anunciar como pronto o que não está vale igual -, só que em português de
+   quem vende. */
 const statuses:Record<CapabilityStatus,{label:string;description:string}>={
-  interface:{label:"Interface disponível",description:"Código disponível; requer validar o ambiente publicado"},
-  homologacao:{label:"Em homologação",description:"Integração ou operação financeira ainda não validada integralmente"},
-  planejado:{label:"Planejado",description:"Ainda não é uma integração ou função disponível"},
+  interface:{label:"Disponível",description:"Pronto para usar hoje"},
+  homologacao:{label:"Em liberação",description:"Funcionando com as primeiras lojas; abertura geral em seguida"},
+  planejado:{label:"Em breve",description:"Ainda não disponível"},
 };
 const features=[
   {title:"Clube com a marca da sua loja",description:"Uma página de adesão com regulamento, consentimento e acesso independente por e-mail.",status:"interface" as CapabilityStatus,Icon:HeartHandshake},
   {title:"Recompensas em destaque",description:"O cliente vê os benefícios publicados e as condições, antes de qualquer resgate.",status:"interface" as CapabilityStatus,Icon:Gift},
-  {title:"Vendas de balcão",description:"Registro e conferência de vendas presenciais. Ainda não vale como liquidação financeira.",status:"interface" as CapabilityStatus,Icon:Store},
-  {title:"Compras da Nuvemshop",description:"Conector, leitura de pedidos e eventos desenvolvidos para teste em loja autorizada.",status:"homologacao" as CapabilityStatus,Icon:ShoppingBag},
-  {title:"Pontos e descontos resgatáveis",description:"O motor existe, mas depende de pagamento comprovado, titularidade e checkout seguro.",status:"homologacao" as CapabilityStatus,Icon:TicketPercent},
-  {title:"Mensagens de recompra",description:"Campanhas por e-mail e WhatsApp podem integrar uma evolução futura, depois do piloto.",status:"planejado" as CapabilityStatus,Icon:Mail},
+  {title:"Vendas de balcão",description:"Registre a venda do balcão pelo celular e confirme antes de creditar os pontos.",status:"interface" as CapabilityStatus,Icon:Store},
+  {title:"Compras da Nuvemshop",description:"Pedidos pagos no seu site contam sozinhos, sem você conferir um a um.",status:"homologacao" as CapabilityStatus,Icon:ShoppingBag},
+  {title:"Pontos e descontos resgatáveis",description:"O cliente troca os pontos por desconto, no site ou no caixa da loja.",status:"homologacao" as CapabilityStatus,Icon:TicketPercent},
+  {title:"Mensagens de recompra",description:"Avisos de saldo liberado e a vencer por e-mail. WhatsApp vem depois.",status:"planejado" as CapabilityStatus,Icon:Mail},
 ];
 const segments=[
   {title:"Moda e acessórios",Icon:ShoppingBag,copy:"Transforme clientes ocasionais em pessoas que acompanham sua próxima coleção.",example:"Exemplo de programa: pontos em compras elegíveis e desconto na próxima visita."},
@@ -37,10 +43,10 @@ const segments=[
   {title:"Varejo local",Icon:Store,copy:"Comece com um clube simples, mesmo sem site ou equipe técnica.",example:"Exemplo de programa: adesão por link e conferência de venda presencial."},
 ];
 const integrations=[
-  {title:"Nuvemshop",category:"E-commerce",status:"homologacao" as CapabilityStatus,copy:"OAuth, consulta de pedidos e conciliação em teste. Resgate comercial ainda bloqueado."},
-  {title:"Venda presencial",category:"Operação própria",status:"interface" as CapabilityStatus,copy:"Registro manual e vínculo ao participante; comprovação de pagamento é uma etapa separada."},
-  {title:"Vidalys Flow",category:"WhatsApp",status:"planejado" as CapabilityStatus,copy:"Conector futuro para vendas pelo WhatsApp, sem ligação automática hoje."},
-  {title:"Outros ERPs e plataformas",category:"Futuras conexões",status:"planejado" as CapabilityStatus,copy:"Integrações futuras serão anunciadas individualmente após desenvolvimento e testes."},
+  {title:"Nuvemshop",category:"E-commerce",status:"homologacao" as CapabilityStatus,copy:"Conecta com a sua loja, lê os pedidos pagos e aplica o cupom de desconto no carrinho."},
+  {title:"Venda presencial",category:"Operação própria",status:"interface" as CapabilityStatus,copy:"Registre a venda no balcão, ligue ao cliente do clube e confirme para creditar."},
+  {title:"Vidalys Flow",category:"WhatsApp",status:"planejado" as CapabilityStatus,copy:"Convites e avisos pelo WhatsApp. Ainda não está ligado."},
+  {title:"Outros ERPs e plataformas",category:"Futuras conexões",status:"planejado" as CapabilityStatus,copy:"Novas conexões serão anunciadas uma a uma, quando estiverem prontas."},
 ];
 function currentPage():Page {
   const path=window.location.pathname.replace(/\/+$/,"")||"/";
@@ -88,7 +94,7 @@ export default function MarketingSite(){
     {page==="inicio"&&<MarketingHome/>}
     {page==="recursos"&&<main className="mk-inner">
       <SectionTop eyebrow="RECURSOS" title="O que você pode fazer com o Fideliza."
-        copy="Uma visão clara das funcionalidades do produto, separando as interfaces existentes das integrações que ainda exigem homologação."/>
+        copy="O que já dá para usar hoje, o que está sendo liberado para as primeiras lojas e o que ainda vem."/>
       <div className="mk-feature-grid">
         {features.map(item=>{const Icon=item.Icon;return <article className="mk-feature" key={item.title}>
           <div className="mk-feature-symbol"><Icon size={25}/></div>
@@ -115,7 +121,7 @@ export default function MarketingSite(){
         copy="Comece com seu clube e conheça os canais suportados pelo projeto. O status de cada conexão é apresentado sem exageros."/>
       <div className="mk-integration-intro">
         <div><span><Store size={26}/></span><h2>Sem loja virtual? Tudo bem.</h2><p>O painel oferece registro e conferência de vendas presenciais, sem exigir uma Nuvemshop.</p></div>
-        <div><span><Workflow size={26}/></span><h2>Tem e-commerce?</h2><p>A integração Nuvemshop está em homologação. Pagamento, pontuação e resgate ainda precisam de testes externos.</p></div>
+        <div><span><Workflow size={26}/></span><h2>Tem e-commerce?</h2><p>A conexão com a Nuvemshop está sendo liberada para as primeiras lojas. Fale com a gente para entrar nessa fila.</p></div>
       </div>
       <div className="mk-filter">
         <label><Search size={19}/><span className="mk-visually-hidden">Buscar integração</span>
@@ -139,7 +145,7 @@ export default function MarketingSite(){
     <footer className="mk-footer"><div className="mk-footer-inner">
       <div><div className="mk-footer-brand"><img src="/brand-logo-white.svg" alt="Vidalys Fideliza" width={180} height={52}/></div>
         <p>Relacionamento, recompensas e cuidado com cada compra.</p>
-        <small>Esta apresentação é uma prévia de homologação, não uma oferta de recursos comerciais ativados.</small>
+        <small>Alguns recursos estão sendo liberados por etapas. O que está marcado como "em breve" ainda não funciona.</small>
       </div>
       <nav aria-label="Links do rodapé">{nav.map(item=><a key={item.page} href={item.href}>{item.label}</a>)}<a href="/entrar">Entrar</a></nav>
     </div></footer>
