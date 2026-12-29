@@ -112,7 +112,7 @@ for(const width of [390,1440]){
 }
 
 for(const width of [390,1440]){
-  test("Meu clube: 3 passos de ativação, ativar e pausar o piloto em "+width+"px",async({page},info)=>{
+  test("Meu clube: dois cartões, ativar e pausar o piloto em "+width+"px",async({page},info)=>{
     await page.setViewportSize({width,height:1000});await merchant(page);
     await page.route("**/api/v1/tenants/**/loyalty/program-mode/",r=>r.fulfill(json({mode:"giftback",saved:true,giftback_bps:1000,
       giftback_cap_cents:2000,giftback_min_order_cents:8000,giftback_validity_days:30,giftback_hold_days:7,average_ticket_cents:15776})));
@@ -128,16 +128,18 @@ for(const width of [390,1440]){
     await expect(steps).toContainText("Giftback em uso");
     await expect(steps.locator("[aria-current=step]")).toContainText("Ative o clube");
     await steps.getByRole("button",{name:"Ir para a ativação"}).click();
+    // Dois cartões agora: onde o clube funciona, e quanto ele pode gastar.
     const card=page.locator("#vf-pilot-card");
-    await expect(card).toContainText("R$ 124,00 de R$ 500,00");
+    const budget=page.getByRole("region",{name:"Quanto o clube pode gastar"});
+    await expect(budget).toContainText("R$ 124,00 de R$ 500,00");
     await expect(card).toContainText("Giftback salvo: 10% de volta");
     await expect(card).toContainText("3 clientes hoje · 2 avisos enviados");
-    await card.getByRole("button",{name:"Ativar no balcão"}).click();
+    await budget.getByRole("button",{name:"Ativar no balcão"}).click();
     await expect(page.getByText("Ativado. Confirme",{exact:false})).toBeVisible();
     await expect(steps).toContainText("Ativo no balcão");
     await noOverflow(page);
     await steps.screenshot({path:info.outputPath("passos-"+width+".png")});
-    await card.getByRole("button",{name:"Pausar agora"}).click();
+    await budget.getByRole("button",{name:"Pausar agora"}).click();
     await expect(page.getByText("Pausado. Novas conferências não geram crédito",{exact:false})).toBeVisible();
     await expect(card).not.toContainText("homologação");
     expect(posts).toEqual([{active:true},{active:false}]);
@@ -162,10 +164,12 @@ for(const width of [390,1440]){
     const banner=card.getByRole("note",{name:"Modo de operação"});
     await expect(banner).toContainText("Modo teste");
     await expect(banner).toContainText("até R$ 50,00 por compra e R$ 2.000,00 no total");
-    await expect(card).toContainText("Máximo neste modo: R$ 50,00");
-    await card.getByLabel("Teto por venda (R$)").fill("80");
-    await card.getByRole("button",{name:"Salvar tetos"}).click();
-    await expect(card.getByRole("alert")).toContainText("No modo teste, o teto por venda vai até R$ 50,00");
+    // O aviso de modo fica em "Onde o clube funciona"; os tetos, no cartão de gasto.
+    const budget=page.getByRole("region",{name:"Quanto o clube pode gastar"});
+    await expect(budget).toContainText("Máximo neste modo: R$ 50,00");
+    await budget.getByLabel("Teto por venda (R$)").fill("80");
+    await budget.getByRole("button",{name:"Salvar tetos"}).click();
+    await expect(budget.getByRole("alert")).toContainText("No modo teste, o teto por venda vai até R$ 50,00");
     expect(posts).toEqual([]);
     await noOverflow(page);
     await banner.screenshot({path:info.outputPath("modo-teste-"+width+".png")});
@@ -357,8 +361,10 @@ test("Vendas só no site: só Pedidos, sem selo de conferir; cartão mostra o in
   await page.locator(".portal-nav").getByRole("button",{name:/^Meu clube/}).click();
   await page.getByRole("navigation",{name:"Ativação do clube"}).getByRole("button",{name:"Ir para a ativação"}).click();
   const card=page.locator("#vf-pilot-card");
-  await expect(card.getByRole("heading",{name:"Giftback no site"})).toBeVisible();
-  await expect(card).toContainText("Pedido pago conta sozinho");
+  // O título deixou de dizer o canal: os canais agora são o conteúdo do cartão,
+  // com as chaves logo abaixo, em vez de um rótulo que só valia para um deles.
+  await expect(card.getByRole("heading",{name:"Onde o clube funciona"})).toBeVisible();
+  await expect(card).toContainText("Giftback salvo: 10% de volta");
   const sw=card.getByRole("switch",{name:"Balcão (loja física)"});
   await expect(sw).toHaveAttribute("aria-checked","false");
   await sw.click();
