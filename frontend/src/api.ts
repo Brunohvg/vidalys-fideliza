@@ -999,6 +999,8 @@ export type MemberClubPrivate = {
   transactions:Array<{id:string;kind:string;points_delta:number;created_at:string;description:string}>;
   redemption_enabled:boolean;orders_verified:boolean;note:string;
   vip_level?:string|null;vip_next_level?:string|null;vip_progress_percent?:number|null;
+  /** Multiplicador do nível dela, em bps. 10000 = taxa normal. */
+  vip_multiplier_bps?:number|null;
   cashback_balance_cents?:number|null;cashback_pending_cents?:number|null;
   cashback_status?:"ledger_only"|"not_active";
   missions?:Array<{id:string;title:string;state:"eligible"|"planned"}>;

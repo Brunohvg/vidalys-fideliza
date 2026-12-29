@@ -180,7 +180,8 @@ def _member_vip_snapshot(tenant, participant):
     Clube mostrava nível vazio enquanto o balcão já aplicava multiplicador na
     mesma cliente. Agora os dois leem a mesma definição e o mesmo histórico.
     """
-    empty = {"vip_level": None, "vip_next_level": None, "vip_progress_percent": None}
+    empty = {"vip_level": None, "vip_next_level": None, "vip_progress_percent": None,
+             "vip_multiplier_bps": None}
     if not participant:
         return empty
     from apps.sales.club_tiers import ladder
@@ -209,6 +210,9 @@ def _member_vip_snapshot(tenant, participant):
         "vip_level": current["name"] if current else None,
         "vip_next_level": next_tier["name"] if next_tier else None,
         "vip_progress_percent": percent,
+        # Sem isto a tela de Regras diz "ganhe 2%" para quem ganha 3%: o nível
+        # multiplica a taxa e a cliente não tinha como saber a dela.
+        "vip_multiplier_bps": current["multiplier_bps"] if current else None,
     }
 
 
