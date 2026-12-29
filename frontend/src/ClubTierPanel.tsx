@@ -55,6 +55,9 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [draft, setDraft] = useState<Draft | null>(null);
+  /* Remover nível apagava no clique. Recriar é fácil, mas um toque errado
+     some com a configuração e com a contagem de quem estava nele. */
+  const [removing, setRemoving] = useState<ClubTier | null>(null);
 
   /* Quanto uma compra de R$ 100 devolve neste nível: a única pergunta que o
      lojista de fato faz ao escolher um multiplicador. */
@@ -114,6 +117,7 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
     try {
       absorb(await merchantApi.deleteClubTier(tenantId, tier.id));
       if (draft?.id === tier.id) setDraft(null);
+      setRemoving(null);
       setMessage(`Nível ${tier.name} removido.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Não foi possível remover o nível.");
@@ -192,6 +196,23 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
                     </span>
                   )}
                   <span className="ct-mult">{times(tier.multiplier_bps)}</span>
+                  {removing?.id === tier.id && (
+                    <p className="ct-confirm" role="alertdialog" aria-label={`Remover o nível ${tier.name}`}>
+                      <span>
+                        Remover <b>{tier.name}</b>?{" "}
+                        {tier.members === 0
+                          ? "Ninguém está neste nível agora."
+                          : `${num(tier.members)} ${tier.members === 1 ? "cliente volta" : "clientes voltam"} para a taxa do nível abaixo.`}
+                        {" "}Saldo já emitido não muda.
+                      </span>
+                      <span className="ct-confirm-acts">
+                        <button type="button" className="vf-btn is-small" disabled={busy}
+                          onClick={() => setRemoving(null)}>Cancelar</button>
+                        <button type="button" className="vf-btn is-small vs-no" disabled={busy}
+                          onClick={() => void remove(tier)}>Remover</button>
+                      </span>
+                    </p>
+                  )}
                   {canEdit && (
                     <span className="ct-row-acts">
                       <button type="button" className="vf-btn is-small" disabled={busy}
@@ -199,7 +220,8 @@ export default function ClubTierPanel({tenantId, canEdit, basePointsPer100}: Pro
                         onClick={() => open(editingDraft(tier))}><Pencil size={15}/></button>
                       <button type="button" className="vf-btn is-small vs-no" disabled={busy}
                         aria-label={`Remover o nível ${tier.name}`}
-                        onClick={() => void remove(tier)}><Trash2 size={15}/></button>
+                        onClick={() => {setRemoving(tier); setDraft(null); setError("");}}>
+                        <Trash2 size={15}/></button>
                     </span>
                   )}
                 </li>

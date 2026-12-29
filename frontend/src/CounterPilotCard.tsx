@@ -87,10 +87,14 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
   </ol>}
 
   <div className="ss-pilot-budget">
-   <div className="ss-pilot-line"><span>{gift?"Crédito emitido":"Pontos emitidos"}</span><strong>{gift?`${money(state.issued_points)} de ${money(budgetNow)}`:`${pts(state.issued_points)} de ${pts(budgetNow)}`}</strong></div>
+   {/* O lojista digita o orçamento em REAIS, logo abaixo. Mostrar o consumo
+       em pontos punha "1.871 de 50.000" acima de "Orçamento total (R$) 500":
+       o mesmo número em duas moedas, na mesma tela. O destaque passa a ser a
+       unidade que ele escolheu; os pontos ficam no detalhe. */}
+   <div className="ss-pilot-line"><span>{gift?"Crédito emitido":"Orçamento usado"}</span><strong>{`${money(state.issued_points)} de ${money(budgetNow)}`}</strong></div>
    <div className="ss-pilot-bar" role="progressbar" aria-label="Orçamento usado" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(used)}>
     <i style={{width:Math.max(used,2)+"%"}}/></div>
-   <span className="vf-muted vf-small">{gift?"":`Equivale a ${money(state.issued_points)} em descontos possíveis. `}Ao atingir o orçamento, novas vendas são conferidas sem gerar {unit}.</span>
+   <span className="vf-muted vf-small">{gift?"":`São ${pts(state.issued_points)} pontos de ${pts(budgetNow)}. `}Ao atingir o orçamento, novas vendas são conferidas sem gerar {unit}.</span>
   </div>
 
   {state.notices&&<p className="ss-pilot-mail"><Mail size={16} aria-hidden="true"/>

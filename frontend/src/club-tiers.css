@@ -12,8 +12,8 @@
 
 .ct-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
 
-.ct-row{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;
- border:1px solid var(--vf-border);background:var(--vf-surface)}
+.ct-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px;
+ border-radius:14px;border:1px solid var(--vf-border);background:var(--vf-surface)}
 .ct-row.is-editing{border-color:var(--vf-primary);
  box-shadow:0 0 0 3px color-mix(in srgb,var(--vf-primary) 14%,transparent)}
 .ct-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
@@ -40,6 +40,18 @@
 .ct-preview b{font-weight:800}
 
 .ct-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+/* Confirmação de remoção: ocupa a linha inteira, porque some com a faixa e
+   com a contagem de quem estava nela. Um toque errado não pode bastar. */
+.ct-confirm{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+ margin:2px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;
+ font-weight:600;color:var(--vf-ink);
+ background:color-mix(in srgb,var(--vf-gold) 16%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-gold) 55%,transparent)}
+.ct-confirm>span:first-child{flex:1 1 220px}
+.ct-confirm b{font-weight:800}
+.ct-confirm-acts{flex:none;display:flex;gap:8px}
+.ct-confirm-acts .vf-btn{min-height:44px}
+
 .ct-note{margin:8px 0 0;line-height:1.5}
 
 @media (max-width:620px){
