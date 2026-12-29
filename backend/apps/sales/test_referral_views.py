@@ -91,12 +91,13 @@ class ReferralProgramViewTests(TestCase):
         self.assertEqual(self._put(payload).status_code, 400)
 
     def test_other_tenant_cannot_configure_this_store(self):
+        """404, não 403: dizer "proibido" confirmaria que esta loja existe."""
         stranger = get_user_model().objects.create_user(username="ind-stranger")
         other = Tenant.objects.create(name="Outra", slug="ind-view-outra",
                                       platform="independent", status=Tenant.Status.ACTIVE)
         TenantMembership.objects.create(user=stranger, tenant=other,
                                         role=TenantMembership.Role.OWNER)
-        self.assertEqual(self._put(self._body(), client=self._client(stranger)).status_code, 403)
+        self.assertEqual(self._put(self._body(), client=self._client(stranger)).status_code, 404)
 
 
 @override_settings(SECURE_SSL_REDIRECT=False)
