@@ -44,7 +44,7 @@ class ExpiryTests(TestCase):
         pago = timezone.now() - timedelta(days=300)
         lot, _ = create_pending_lot(
             participant=self.ana, channel="counter", source_reference=ref,
-            eligible_amount_cents=pontos * 50, points=pontos, rule_version="v1",
+            eligible_amount_cents=pontos * 50, points=pontos, rule_version="v1-teste",
             paid_at=pago, unlock_at=pago, expires_at=timezone.now() + vence_em,
             verification_digest=hashlib.sha256(ref.encode()).hexdigest())
         return lot
