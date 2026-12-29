@@ -624,7 +624,7 @@ function Rules({slug,club,me,invite}:{slug:string;club:MemberClubPublic;me:Membe
   if(invite?.available) items.push(
     <><strong>Convide uma amiga e as duas ganham.</strong> Ela recebe {pts(invite.friend_points)} pontos
       na primeira compra acima de {money(invite.minimum_purchase_cents)}, e você recebe {pts(invite.referrer_points)} junto.
-      Seu código fica na Início.</>);
+      Seu código está na aba Início.</>);
   return <div className="clb-stack">
     <div className="clb-page-head"><h1>Como funciona</h1>
       <span className={"clb-chip "+(club.points_enabled?"is-ok":"is-gold")}>{club.points_enabled?"Clube ativo":"Clube em preparação"}</span></div>
