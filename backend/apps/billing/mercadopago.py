@@ -186,6 +186,72 @@ def subscribe_link(plan):
     return _trusted_checkout(str(data.get("init_point") or ""))
 
 
+# Pix e boleto não existem como débito recorrente: o Mercado Pago só renova
+# sozinho no cartão, via preapproval. Então aqui o modelo é outro — um
+# pagamento avulso que compra um ciclo. Quem paga por Pix volta a pagar no mês
+# seguinte, e a tela precisa dizer isso com todas as letras.
+ONE_OFF_METHODS = {
+    "pix": {"id": "pix", "label": "Pix", "excluded": ["credit_card", "debit_card", "ticket"]},
+    "boleto": {"id": "bolbradesco", "label": "Boleto", "excluded": ["credit_card", "debit_card"]},
+}
+
+# Como a referência do pagamento aponta de volta para a loja. Vai no campo
+# external_reference da preferência e volta na API do pagamento - nunca lida do
+# corpo do aviso, que é de quem souber o id.
+ONE_OFF_PREFIX = "vf-assinatura"
+
+
+def one_off_reference(tenant_id):
+    return f"{ONE_OFF_PREFIX}:{tenant_id}"
+
+
+def tenant_from_reference(reference):
+    """O id da loja dentro da referência, ou None se não for uma das nossas."""
+    reference = str(reference or "")
+    if not reference.startswith(ONE_OFF_PREFIX + ":"):
+        return None
+    return reference.split(":", 1)[1].strip() or None
+
+
+def one_off_link(plan, *, method, tenant_id):
+    """Checkout de um ciclo por Pix ou boleto. Devolve o link e o que dizer dele.
+
+    Não cria assinatura no Mercado Pago, de propósito: assinatura lá é cartão.
+    O que nasce aqui é uma cobrança única; quem transforma pagamento em período
+    pago é o aviso de `payment`, conferido contra a API.
+    """
+    escolha = ONE_OFF_METHODS.get(str(method or ""))
+    if escolha is None:
+        raise MercadoPagoError("Meio de pagamento desconhecido.")
+    if not plan.price_cents:
+        raise MercadoPagoError("Defina um preço maior que zero antes de cobrar.")
+    site = _site_url()
+    payload = {
+        "items": [{
+            "title": f"Vidalys Fideliza — {plan.name} (1 mês)"[:250],
+            "quantity": 1,
+            "currency_id": "BRL",
+            "unit_price": float(Decimal(plan.price_cents) / Decimal("100")),
+        }],
+        "external_reference": one_off_reference(tenant_id),
+        "notification_url": f"{site}/api/v1/billing/mercadopago/webhook/",
+        "back_urls": {"success": f"{site}/app/assinatura",
+                      "pending": f"{site}/app/assinatura",
+                      "failure": f"{site}/app/assinatura"},
+        "auto_return": "approved",
+        "payment_methods": {
+            "excluded_payment_types": [{"id": t} for t in escolha["excluded"]],
+            "installments": 1,
+        },
+    }
+    data = _request("POST", "/checkout/preferences", payload=payload)
+    return _trusted_checkout(str(data.get("init_point") or ""))
+
+
+def fetch_payment(payment_id):
+    return _request("GET", f"/v1/payments/{quote(_safe_id(payment_id, 'Pagamento'), safe='')}")
+
+
 def fetch_preapproval(preapproval_id):
     return _request("GET", f"/preapproval/{quote(_safe_id(preapproval_id, 'Assinatura'), safe='')}")
 
@@ -238,4 +304,6 @@ def fetch_resource(topic, resource_id):
         return fetch_preapproval(resource_id)
     if topic == "subscription_authorized_payment":
         return fetch_authorized_payment(resource_id)
+    if topic == "payment":
+        return fetch_payment(resource_id)
     return None

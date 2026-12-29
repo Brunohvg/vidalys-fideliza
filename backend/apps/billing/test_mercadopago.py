@@ -7,6 +7,8 @@ loja está paga. Os testes são quase todos sobre isso.
 import hashlib
 import hmac
 import json
+import uuid
+from datetime import timedelta
 from io import StringIO
 from unittest import mock
 
@@ -15,6 +17,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from apps.billing import mercadopago
 from apps.billing.models import Plan
@@ -74,6 +77,65 @@ class WebhookTests(StoreFixture, TestCase):
             self.assertEqual(self.post(self.body()).status_code, 200)
         self.subscription.refresh_from_db()
         self.assertEqual(self.subscription.state, Subscription.State.ACTIVE)
+
+    def _pix_paid(self, *, reference=None, status="approved"):
+        """Aviso de pagamento avulso, como o Mercado Pago manda para Pix e boleto."""
+        if reference is None:
+            reference = mercadopago.one_off_reference(self.tenant.pk)
+        with mock.patch.object(mercadopago, "fetch_resource",
+                               return_value={"status": status, "id": "pay-1",
+                                             "external_reference": reference}):
+            return self.post(self.body(resource_id="pay-1", topic="payment"),
+                             resource_id="pay-1")
+
+    def test_an_approved_pix_buys_one_cycle(self):
+        """Pix e boleto não renovam sozinhos: cada pagamento compra um mês."""
+        self.assertEqual(self._pix_paid().status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.state, Subscription.State.ACTIVE)
+        sobra = self.subscription.current_period_end - timezone.now()
+        self.assertGreater(sobra, timedelta(days=29))
+        self.assertLess(sobra, timedelta(days=31))
+
+    def test_paying_early_adds_to_what_was_left_instead_of_throwing_it_away(self):
+        """Quem paga adiantado não perde os dias que ainda tinha."""
+        self.subscription.current_period_end = timezone.now() + timedelta(days=10)
+        self.subscription.state = Subscription.State.ACTIVE
+        self.subscription.save()
+        self.assertEqual(self._pix_paid().status_code, 200)
+        self.subscription.refresh_from_db()
+        sobra = self.subscription.current_period_end - timezone.now()
+        self.assertGreater(sobra, timedelta(days=39))
+
+    def test_a_pending_pix_does_not_pay_anything(self):
+        """Boleto emitido não é boleto pago. Só `approved` compra ciclo."""
+        self.assertEqual(self._pix_paid(status="pending").status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertIsNone(self.subscription.current_period_end)
+        self.assertEqual(self.subscription.state, Subscription.State.TRIALING)
+
+    def test_a_payment_pointing_at_another_store_pays_nobody(self):
+        """A referência decide a loja, e ela vem da API - não do corpo do aviso."""
+        outra = uuid.uuid4()
+        resposta = self._pix_paid(reference=mercadopago.one_off_reference(outra))
+        self.assertEqual(resposta.status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertIsNone(self.subscription.current_period_end)
+
+    def test_a_payment_with_a_foreign_reference_is_ignored(self):
+        """Pagamento que não é nosso não vira assinatura de ninguém."""
+        self.assertEqual(self._pix_paid(reference="pedido-da-loja-123").status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertIsNone(self.subscription.current_period_end)
+
+    def test_the_same_payment_notice_twice_pays_one_cycle_only(self):
+        """O Mercado Pago reenvia. Reenvio não pode comprar um mês a mais."""
+        self.assertEqual(self._pix_paid().status_code, 200)
+        self.subscription.refresh_from_db()
+        primeiro = self.subscription.current_period_end
+        self.assertEqual(self._pix_paid().status_code, 200)
+        self.subscription.refresh_from_db()
+        self.assertEqual(self.subscription.current_period_end, primeiro)
 
     def test_a_cancelled_subscription_stops_new_credit(self):
         with mock.patch.object(mercadopago, "fetch_resource",

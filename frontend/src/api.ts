@@ -760,8 +760,12 @@ export const merchantApi = {
   billingPlans: (tenantId:string)=>getJson<BillingView>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/plans/"),
   chooseBillingPlan: (tenantId:string,planCode:string)=>
-    postJson<{subscription:SubscriptionView;payment:{automatic:boolean;how:string}}>(
+    postJson<{subscription:SubscriptionView;payment:PaymentOptions}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/choose/",{plan_code:planCode}),
+  payBillingPlan: (tenantId:string,planCode:string,method:"card"|"pix"|"boleto")=>
+    postJson<{checkout_url:string;method:string;renews:boolean}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/pay/",
+      {plan_code:planCode,method}),
   clubResults: (tenantId:string,days:30|90)=>getJson<ClubResults>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/results/?days="+days),
   programMode: (tenantId:string)=>getJson<ProgramModeState>(
@@ -1191,10 +1195,13 @@ export const operatorApi = {
 /** Assinatura vista pelo lojista. `payment.automatic` é falso enquanto a
  *  cobrança for Pix conferido à mão: a tela não pode fingir que cobra sozinha. */
 export type BillingPlan={code:string;name:string;price_cents:number;max_participants:number|null};
+export type PaymentMethod={id:"card"|"pix"|"boleto";label:string;renews:boolean;note:string};
+export type PaymentOptions={automatic:boolean;how:string;methods:PaymentMethod[]};
+
 export type BillingView={
   plans:BillingPlan[];trial_days:number;subscription:SubscriptionView;
   over_plan_limit:{active:number;limit:number;over:number}|null;
-  payment:{automatic:boolean;how:string};
+  payment:PaymentOptions;
 };
 
 /** Convite do clube na vitrine da loja. Nasce desligado: vitrine é a loja da

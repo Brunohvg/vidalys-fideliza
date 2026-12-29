@@ -33,7 +33,20 @@
 .bp-feats svg{flex:none;margin-top:3px;color:var(--vf-success)}
 .bp-plan .vf-btn{margin-top:auto;width:100%;justify-content:center;min-height:46px}
 
+/* Como pagar. Cada botão carrega a diferença entre os meios na segunda linha:
+   cartão renova sozinho, Pix e boleto compram um mês. Essa frase é o motivo de
+   o botão ser alto e ter duas linhas, em vez de três pílulas iguais. */
+.bp-pay{gap:10px}
+.bp-pay-title{margin:0;font:800 17px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:10px}
+.bp-pay-opt{flex-direction:column;align-items:flex-start;gap:3px;
+ min-height:64px;padding:12px 14px;text-align:left;white-space:normal}
+.bp-pay-label{font:700 15.5px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-pay-note{font-size:13px;line-height:1.4;color:var(--vf-ink-soft)}
+.bp-pay-opt[aria-busy="true"] .bp-pay-note{visibility:hidden}
+
 @media(max-width:560px){
  .bp-grid{grid-template-columns:1fr}
+ .bp-pay-grid{grid-template-columns:1fr}
  .bp-now{flex-direction:column;align-items:flex-start}
 }
