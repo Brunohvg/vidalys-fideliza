@@ -14,8 +14,12 @@ export function CouponTicket({coupon,counter=true}:{coupon:Coupon;counter?:boole
  if(coupon.state!=="issued")return <section className="clb-card clb-ticket-empty clb-ticket-pending" role="status"
   aria-label={"Cupom em confirmação: "+coupon.title}>
   <span className="clb-badge"><Clock size={22} aria-hidden="true"/></span>
-  <div><strong>Confirmando seu cupom de {money(coupon.discount_cents)}</strong>
-   <span>A loja ainda não confirmou o cupom. Seu saldo está guardado e o código aparece aqui em alguns minutos.</span></div>
+  {/* Nenhuma aprovação acontece aqui. O resgate é automático: com pontos
+      livres o cupom sai na hora. Este estado é falha ao falar com a loja
+      virtual, e dizer "a loja ainda não confirmou" fazia a cliente achar que
+      a lojista precisa aprovar - o oposto de como o clube funciona. */}
+  <div><strong>Ainda gerando seu cupom de {money(coupon.discount_cents)}</strong>
+   <span>Não foi dessa vez. Seus pontos continuam seus e nada foi usado; estamos tentando de novo.</span></div>
  </section>;
  const copy=async()=>{try{await navigator.clipboard.writeText(coupon.code);setCopied(true);window.setTimeout(()=>setCopied(false),2000);}catch{/* seleção manual */}};
  return <section className="clb-ticket" aria-label={"Cupom para o site: "+coupon.title}>
