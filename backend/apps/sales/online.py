@@ -643,6 +643,10 @@ def _grant_site(tenant, participant, total_cents, ref, order_id):
         unlock_at=unlock, expires_at=unlock + timedelta(days=validity_days),
         verification_digest=hashlib.sha256(f"site|{tenant.pk}|{order_id}|{total_cents}".encode()).hexdigest(),
     )
+    # Mesma regra do balcão: a indicação fecha depois do crédito da compra.
+    from .referral import settle as settle_referral
+    settle_referral(tenant_id=tenant.pk, participant=participant,
+                    eligible_amount_cents=total_cents, credit_reference=ref)
     return "granted"
 
 

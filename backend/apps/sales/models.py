@@ -490,3 +490,6 @@ class ClubTier(models.Model):
 
 # Convite na vitrine, configurado pelo lojista. Ver storefront_models.
 from .storefront_models import StorefrontPromo  # noqa: E402,F401
+
+# Indicação: a cliente traz uma amiga, as duas ganham. Ver referral_models.
+from .referral_models import Referral, ReferralCode, ReferralProgram  # noqa: E402,F401

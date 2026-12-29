@@ -51,7 +51,7 @@ class PointLot(models.Model):
             # Crédito vindo de venda tem de ter valor; bônus de campanha não
             # tem compra por trás e grava 0, em vez de um valor inventado.
             models.CheckConstraint(
-                condition=Q(eligible_amount_cents__gt=0) | Q(channel="campaign"),
+                condition=Q(eligible_amount_cents__gt=0) | Q(channel__in=["campaign", "referral"]),
                 name="point_lot_amount_matches_origin",
             ),
         ]

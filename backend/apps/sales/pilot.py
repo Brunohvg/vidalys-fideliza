@@ -406,12 +406,18 @@ def grant_for_review(sale, reviewer):
     now = timezone.now()
     unlock_at = max(now, paid_at) + timedelta(days=hold_days)
     digest = hashlib.sha256(f"{sale.pk}|{reviewer.pk}|{base}|{points}".encode()).hexdigest()
+    reference = source_reference(sale)
     create_pending_lot(
         participant=participant, channel=SaleRecord.Channel.COUNTER,
-        source_reference=source_reference(sale), eligible_amount_cents=base, points=points,
+        source_reference=reference, eligible_amount_cents=base, points=points,
         rule_version=rule_version, paid_at=paid_at, unlock_at=unlock_at,
         expires_at=unlock_at + timedelta(days=validity_days), verification_digest=digest,
     )
+    # Indicação fecha depois do crédito, nunca antes: só uma compra que virou
+    # ponto paga quem indicou. Import adiado porque referral importa pilot.
+    from .referral import settle as settle_referral
+    settle_referral(tenant_id=sale.tenant_id, participant=participant,
+                    eligible_amount_cents=base, credit_reference=reference, sale=sale)
     return points, "granted"
 
 
