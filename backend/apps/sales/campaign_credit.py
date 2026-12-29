@@ -87,6 +87,14 @@ def grant_campaign_bonus(*, campaign, operator):
     pilot = CounterPilot.objects.select_for_update().filter(tenant_id=campaign.tenant_id).first()
     if pilot is None or not pilot.active:
         raise CampaignCreditBlocked("Ative o clube antes de pagar bônus de campanha.")
+    # Bônus de campanha é crédito NOVO, e dos grandes: um clique paga a base
+    # inteira. A regra da cobrança vale aqui como vale na venda - o ledger não
+    # pergunta pela assinatura (de propósito, para resgate e estorno nunca
+    # pararem), então este caminho precisa perguntar por conta própria.
+    from apps.billing.access import blockers as billing_blockers
+    atraso = billing_blockers(campaign.tenant_id)
+    if atraso:
+        raise CampaignCreditBlocked(atraso[0])
 
     left = effective_budget(pilot) - issued_points(campaign.tenant_id)
     if left <= 0:
