@@ -591,8 +591,8 @@ export type NuvemshopConnectionStatus = {
   last_order_event_at?: string | null;
   store_id: string | null;
   scope: string | null;
-  mode: "read_products_only";
-  ready_for_write: false;
+  mode: "read_write_coupons"|"read_only";
+  ready_for_write: boolean;
   customer_matching?: {
     preview_enabled: boolean;
     customer_scope_granted: boolean;

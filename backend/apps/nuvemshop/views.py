@@ -144,8 +144,12 @@ class NuvemshopStatusView(APIView):
             },
             "store_id":installed.store_id if installed else None,
             "scope":installed.scope if installed else None,
-            "mode":"read_products_only",
-            "ready_for_write":False,
+            # Eram constantes da fase só-leitura e nenhuma tela as consome;
+            # ficaram afirmando que a loja é somente leitura enquanto o app
+            # cria cupom de verdade, com write_coupons. O valor passa a dizer
+            # o que o escopo concedido permite.
+            "mode":"read_write_coupons" if (installed and "write_coupons" in (installed.scope or "")) else "read_only",
+            "ready_for_write":bool(installed and "write_coupons" in (installed.scope or "")),
         })
         response["Cache-Control"]="no-store"
         return response

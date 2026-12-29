@@ -147,11 +147,17 @@ if REDIS_URL:
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
 SESSION_SAVE_EVERY_REQUEST = False
 
-# Bloqueado: pontos só podem ser movimentados em testes de domínio isolados.
-# Sem variável de ambiente pública para evitar ativação operacional acidental.
+# Estas duas NÃO são o interruptor do clube, apesar do que o nome sugere.
+# Quem decide para uma loja com clube é a política central em
+# apps/sales/policy.py: points.services._enabled() consulta has_club() antes
+# e só cai aqui para loja SEM CounterPilot, que é o motor antigo.
+#
+# Ou seja: estar em False não impede o clube de creditar, e ligá-las não
+# libera nada para quem tem clube. O comentário anterior dizia "pontos só
+# podem ser movimentados em testes isolados", o que levou pelo menos um
+# leitor (eu) a concluir que a loja de teste não deveria estar pontuando -
+# enquanto pontuava normalmente.
 FIDELIZA_POINTS_WRITES_ENABLED = False
-
-# Bloqueado: concessões e resgates dependem de autorização e eventos verificados.
 FIDELIZA_LEDGER_WRITES_ENABLED = False
 
 # PR20: SEM adaptador PSP autorizado, execução financeira somente sob
