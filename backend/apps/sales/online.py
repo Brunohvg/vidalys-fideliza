@@ -137,6 +137,14 @@ def _remote(tenant):
     return installed.store_id, decrypt_token(installed.token_ciphertext, cfg.token_keys), cfg.user_agent
 
 
+# Resgate não passa por aprovação de ninguém: com pontos livres, o cupom sai na
+# hora. Quando esta mensagem aparece, foi falha técnica ao falar com a loja
+# virtual - e dizer "estamos confirmando com a loja" fazia a cliente entender
+# que a lojista precisa aprovar, que é o oposto de como o clube funciona.
+PENDING_MESSAGE = ("Não conseguimos gerar seu cupom agora. Seus pontos continuam seus "
+                   "e nada foi usado. Tente de novo em alguns minutos.")
+
+
 def remote_payload(coupon):
     until = coupon.expires_at.astimezone(timezone.utc)
     return {
@@ -286,8 +294,7 @@ def issue_coupon(participant, *, reward_id=None, opener=None):
                         .order_by("-created_at").first() if reward_id else None)
         if existing is not None:
             if existing.state != OnlineCoupon.State.ISSUED:
-                raise CouponPending("Estamos confirmando seu cupom com a loja. Seu saldo continua guardado; "
-                                    "volte em alguns minutos.")
+                raise CouponPending(PENDING_MESSAGE)
             return existing
         release_due(wallet)
         _, totals = wallet_balances(participant)
@@ -339,8 +346,7 @@ def issue_coupon(participant, *, reward_id=None, opener=None):
         # isso, escopo faltando e queda de rede são a mesma linha.
         logger.warning("online_coupon create_uncertain tenant=%s cupom=%s motivo=%s http=%s",
                        tenant.pk, coupon.pk, reason, status)
-        raise CouponPending("Estamos confirmando seu cupom com a loja. Seu saldo continua guardado; "
-                            "volte em alguns minutos.")
+        raise CouponPending(PENDING_MESSAGE)
     with transaction.atomic():
         coupon = OnlineCoupon.objects.select_for_update().get(pk=coupon.pk)
         if coupon.state in PENDING:

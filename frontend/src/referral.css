@@ -26,11 +26,16 @@
 .clb-note.is-ok svg{flex:none;margin-top:2px}
 .clb-note.is-error{color:var(--vf-danger);font-weight:700}
 
-/* O código é o objeto da tela: grande, legível de longe e fácil de ditar. */
+/* O código é o objeto da tela: grande, legível de longe e fácil de ditar.
+
+   A tinta é --clb-soft-ink, não --clb-brand-ink: a segunda é a cor de texto
+   que vai EM CIMA da marca (branca, numa loja de marca escura), e sobre este
+   fundo claro o código sumia. Numa tela cujo único trabalho é ser lida em voz
+   alta, ilegível é o pior defeito possível. */
 .mc-ref-code{display:flex;align-items:center;justify-content:center;gap:10px;
  margin:0;padding:18px 16px;border-radius:16px;
  font:800 30px/1.1 var(--vf-font-display);letter-spacing:.14em;
- color:var(--clb-brand-ink);background:var(--clb-soft);
+ color:var(--clb-soft-ink);background:var(--clb-soft);
  border:1px dashed var(--clb-brand);word-break:break-all;text-align:center}
 
 .mc-ref-actions{display:flex;flex-wrap:wrap;gap:8px}
