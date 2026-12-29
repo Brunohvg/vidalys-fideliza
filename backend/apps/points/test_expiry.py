@@ -39,21 +39,33 @@ class ExpiryTests(TestCase):
         ProgramParticipant.objects.filter(pk=self.ana.pk).update(joined_at=agora - timedelta(days=400))
         self.ana.refresh_from_db()
 
-    def lote(self, *, pontos, vence_em, ref):
-        """Um lote cuja carência já passou, com a validade onde o teste quiser."""
+    def lote(self, *, pontos, ref):
+        """Um lote válido, com a carência já cumprida, pronto para ser liberado.
+
+        Nasce sempre dentro da validade: o motor recusa liberar ou reservar um
+        lote vencido, e é assim na vida real - os pontos circulam primeiro e
+        vencem depois. Para chegar ao depois, use `envelhecer`.
+        """
         pago = timezone.now() - timedelta(days=300)
         lot, _ = create_pending_lot(
             participant=self.ana, channel="counter", source_reference=ref,
             eligible_amount_cents=pontos * 50, points=pontos, rule_version="v1-teste",
-            paid_at=pago, unlock_at=pago, expires_at=timezone.now() + vence_em,
+            paid_at=pago, unlock_at=pago, expires_at=timezone.now() + timedelta(days=60),
             verification_digest=hashlib.sha256(ref.encode()).hexdigest())
         return lot
 
+    def envelhecer(self, lot, *, atras):
+        """Joga a validade do lote para o passado, como o tempo faria."""
+        PointLot.objects.filter(pk=lot.pk).update(expires_at=timezone.now() - atras)
+        lot.refresh_from_db()
+        return lot
+
     def test_lote_vencido_vira_linha_no_extrato(self):
-        lot = self.lote(pontos=300, vence_em=-timedelta(days=1), ref="counter:venceu")
+        lot = self.lote(pontos=300, ref="counter:venceu")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RELEASE, amount=300,
                           idempotency_key="release:venceu")
         self.assertEqual(lot_balances(lot)["available"], 300)
+        self.envelhecer(lot, atras=timedelta(days=1))
 
         self.assertEqual(expire_due(), {"lotes": 1, "pontos": 300})
         self.assertEqual(sum(lot_balances(lot).values()), 0)
@@ -65,9 +77,10 @@ class ExpiryTests(TestCase):
         self.assertEqual(PointEvent.objects.filter(lot=lot).count(), 3)
 
     def test_pendente_e_disponivel_caem_cada_um_na_sua_linha(self):
-        lot = self.lote(pontos=500, vence_em=-timedelta(hours=2), ref="counter:misto")
+        lot = self.lote(pontos=500, ref="counter:misto")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RELEASE, amount=200,
                           idempotency_key="release:misto")          # 200 livres, 300 em carência
+        self.envelhecer(lot, atras=timedelta(hours=2))
 
         self.assertEqual(expire_due(), {"lotes": 1, "pontos": 500})
         self.assertEqual(PointEvent.objects.get(
@@ -76,7 +89,7 @@ class ExpiryTests(TestCase):
             lot=lot, kind=PointEvent.Kind.EXPIRE_AVAILABLE).amount, 200)
 
     def test_lote_dentro_da_validade_nao_e_tocado(self):
-        lot = self.lote(pontos=400, vence_em=timedelta(days=30), ref="counter:vigente")
+        lot = self.lote(pontos=400, ref="counter:vigente")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RELEASE, amount=400,
                           idempotency_key="release:vigente")
         self.assertEqual(expire_due(), {"lotes": 0, "pontos": 0})
@@ -88,11 +101,12 @@ class ExpiryTests(TestCase):
         É por isso que a fila olha o saldo, e não se o lote já expirou uma vez:
         um lote baixado em janeiro pode receber pontos de volta em março.
         """
-        lot = self.lote(pontos=600, vence_em=-timedelta(days=2), ref="counter:preso")
+        lot = self.lote(pontos=600, ref="counter:preso")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RELEASE, amount=600,
                           idempotency_key="release:preso")
         transition_points(lot_id=lot.pk, kind=PointEvent.Kind.RESERVE, amount=600,
-                          idempotency_key="reserve:preso")
+                          idempotency_key="reserve:preso")           # cupom na mão dela
+        self.envelhecer(lot, atras=timedelta(days=2))
         self.assertEqual(expire_due(), {"lotes": 0, "pontos": 0})     # preso no cupom dela
         self.assertEqual(lot_balances(lot)["reserved"], 600)
 
