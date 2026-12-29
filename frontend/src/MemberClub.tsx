@@ -468,7 +468,7 @@ function Member({slug,club,me,section,onOpen,onLogout,onChange}:{slug:string;clu
       </ol></section>}</div>
       :<Redeem slug={slug} me={me} balance={balance} verified={verified} onChange={onChange}/>)}
     {section==="history"&&<History me={me} gift={Boolean(gift)}/>}
-    {section==="rules"&&<Rules slug={slug} club={club} me={me}/>}
+    {section==="rules"&&<Rules slug={slug} club={club} me={me} invite={invite}/>}
     {section==="profile"&&<Profile slug={slug} club={club} me={me} onLogout={onLogout} onChange={onChange}/>}
 
     {showCounter&&<CounterSheet me={me} onClose={()=>setShowCounter(false)}/>}
@@ -592,7 +592,8 @@ function History({me,gift=false}:{me:MemberClubPrivate;gift?:boolean}){
   </div>;
 }
 
-function Rules({slug,club,me}:{slug:string;club:MemberClubPublic;me:MemberClubPrivate}){
+function Rules({slug,club,me,invite}:{slug:string;club:MemberClubPublic;me:MemberClubPrivate;
+  invite:MemberReferral|null}){
   const e = club.earning;
   const gift = giftOf(club);
   const rewards = club.published_rewards||me.available_rewards||[];
@@ -604,13 +605,26 @@ function Rules({slug,club,me}:{slug:string;club:MemberClubPublic;me:MemberClubPr
       :<><strong>O crédito entra após a conferência.</strong> Compra cancelada não gera crédito.</>);
     items.push(<><strong>Use em até {gift.validity_days} dias</strong> numa compra a partir de {money(gift.min_order_cents)}, {counterOn(club,me)?"no caixa da loja":"no site da loja, com o cupom do Meu Clube"}.</>);
   }else if(e){
-    items.push(<><strong>Ganhe {percent(e.points/e.per_cents*100)} de volta.</strong> {earningSentence(e)}</>);
+    const base = e.points/e.per_cents*100;
+    /* A taxa da cliente é a da loja vezes o multiplicador do nível dela.
+       Dizer só a taxa base é errado para quem subiu de nível: a Joana é Ouro
+       1,5x e lia "ganhe 2%" enquanto recebia 3%. */
+    const mult = me.vip_multiplier_bps&&me.vip_multiplier_bps!==10000 ? me.vip_multiplier_bps/10000 : null;
+    items.push(mult
+      ?<><strong>Você ganha {percent(base*mult)} de volta.</strong> A loja devolve {percent(base)}, e seu nível {me.vip_level} multiplica por {mult.toLocaleString("pt-BR")}.</>
+      :<><strong>Ganhe {percent(base)} de volta.</strong> {earningSentence(e)}</>);
     items.push(e.hold_days>0?<><strong>Pontos liberam em {e.hold_days} dias.</strong> É o prazo de troca. Compra cancelada não gera pontos.</>
-      :<><strong>Pontos entram após a conferência.</strong> Compra cancelada não gera pontos.</>);
+      :<><strong>Os pontos entram assim que a compra é confirmada.</strong> Compra cancelada não gera pontos.</>);
     if(e.validity_days>0) items.push(<><strong>Valem {e.validity_days} dias.</strong> Depois disso, os pontos não usados expiram.</>);
   }else items.push(<><strong>Compre e junte pontos.</strong> A loja ainda está definindo quantos pontos cada compra gera.</>);
   if(!gift) items.push(cheapest?<><strong>Troque a partir de {pts(cheapest.points_cost)} pontos.</strong> {counterOn(club,me)?"No site ou no caixa da loja.":"Pelo Meu Clube, com cupom para o site."}</>
     :<><strong>Trocas em breve.</strong> As recompensas aparecem em Trocar quando a loja publicar.</>);
+  /* A indicação muda o que ela ganha, então pertence às regras - não só ao
+     cartão da Início, que ela pode nunca ter rolado até o fim. */
+  if(invite?.available) items.push(
+    <><strong>Convide uma amiga e as duas ganham.</strong> Ela recebe {pts(invite.friend_points)} pontos
+      na primeira compra acima de {money(invite.minimum_purchase_cents)}, e você recebe {pts(invite.referrer_points)} junto.
+      Seu código fica na Início.</>);
   return <div className="clb-stack">
     <div className="clb-page-head"><h1>Como funciona</h1>
       <span className={"clb-chip "+(club.points_enabled?"is-ok":"is-gold")}>{club.points_enabled?"Clube ativo":"Clube em preparação"}</span></div>

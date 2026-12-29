@@ -36,6 +36,7 @@ class ClubReadOnlyDashboardTests(TestCase):
     def test_missing_rule_and_wallet_are_unavailable_not_fake_zero(self):
         self.assertEqual(_member_vip_snapshot(self.tenant, self.participant), {
             "vip_level": None, "vip_next_level": None, "vip_progress_percent": None,
+            "vip_multiplier_bps": None,
         })
         self.assertEqual(_member_cashback_snapshot(self.tenant, self.participant), {
             "cashback_balance_cents": None,
@@ -105,10 +106,35 @@ class ClubReadOnlyDashboardTests(TestCase):
         self.assertIsNone(reached["vip_next_level"])
         self.assertEqual(reached["vip_progress_percent"], 100)
 
+    def test_snapshot_carries_the_multiplier_she_actually_gets(self):
+        """A tela de Regras dizia "ganhe 2%" para quem ganha 3%.
+
+        O nível multiplica a taxa da loja, e o app não tinha como saber o
+        multiplicador dela: o snapshot não mandava esse número.
+        """
+        ClubTier.objects.create(
+            tenant=self.tenant, name="Ouro", minimum_spend_cents=50000,
+            multiplier_bps=15000, updated_by=self.owner,
+        )
+        self._sale(60000, days_ago=1)
+        snapshot = _member_vip_snapshot(self.tenant, self.participant)
+        self.assertEqual(snapshot["vip_level"], "Ouro")
+        self.assertEqual(snapshot["vip_multiplier_bps"], 15000)
+
+    def test_who_has_no_level_gets_no_multiplier(self):
+        """Sem nível, a taxa é a da loja: mandar 10000 sugeriria um nível."""
+        ClubTier.objects.create(
+            tenant=self.tenant, name="Ouro", minimum_spend_cents=50000,
+            multiplier_bps=15000, updated_by=self.owner,
+        )
+        self.assertIsNone(
+            _member_vip_snapshot(self.tenant, self.participant)["vip_multiplier_bps"])
+
     def test_no_tier_at_all_shows_nothing(self):
         """Sem faixa cadastrada não há nível nem promessa de nível."""
         self.assertEqual(_member_vip_snapshot(self.tenant, self.participant), {
             "vip_level": None, "vip_next_level": None, "vip_progress_percent": None,
+            "vip_multiplier_bps": None,
         })
 
     def _sale(self, cents, *, days_ago):
