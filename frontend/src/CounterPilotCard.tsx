@@ -76,7 +76,7 @@ export default function CounterPilotCard({tenantId,role,refresh=0,onState}:{tena
  return <>
  <section id="vf-pilot-card" className="vf-card ss-section ss-pilot" aria-labelledby="ss-pilot-title">
   <div className="vf-card-head"><div><h2 id="ss-pilot-title" className="vf-h2">Onde o clube funciona</h2>
-   <span className="vf-muted vf-small">Ligue quando quiser começar. Pausar congela tudo na hora, sem apagar saldos.</span></div>
+   <span className="vf-muted vf-small">Ligue quando quiser começar. Pausar para na hora: nada de novo é emitido e ninguém troca pontos. Os saldos continuam lá, mas a validade deles segue correndo.</span></div>
    <span className={"vf-chip "+(state.active?"is-ok":"is-gold")}>{state.active?"Ativo":"Pausado"}</span></div>
 
   {op&&<OperationBanner op={op}/>}
