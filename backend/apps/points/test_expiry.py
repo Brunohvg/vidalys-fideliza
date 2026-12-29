@@ -33,6 +33,11 @@ class ExpiryTests(TestCase):
             consent_at=agora - timedelta(days=400),
             consent_channel=ProgramParticipant.ConsentChannel.CUSTOMER_PORTAL,
             terms_version="v1", status=ProgramParticipant.Status.ACTIVE)
+        # joined_at é auto_now_add, e a compra que gerou os pontos tem de ser
+        # posterior à entrada dela no clube: sem isto a cliente "entrou hoje" e
+        # nenhuma compra antiga o bastante para ter vencido seria aceita.
+        ProgramParticipant.objects.filter(pk=self.ana.pk).update(joined_at=agora - timedelta(days=400))
+        self.ana.refresh_from_db()
 
     def lote(self, *, pontos, vence_em, ref):
         """Um lote cuja carência já passou, com a validade onde o teste quiser."""
