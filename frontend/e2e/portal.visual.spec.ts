@@ -22,45 +22,6 @@ async function mockAuthenticated(page: Page) {
   }));
 }
 
-async function enterMargin(page: Page, width: number) {
-  await page.goto("/app/visao-geral");
-  await expect(page.getByRole("heading", { name: "O próximo passo da sua loja." })).toBeVisible();
-  if (width <= 1020) await page.getByRole("button", { name: "Abrir menu" }).click();
-  await page.locator(".portal-advanced-menu > summary").click();
-  await page.locator("#portal-sidebar").getByRole("button", { name: "Custo dos benefícios" }).click();
-  if (width <= 1020) {
-    await expect.poll(async () => page.locator(".portal-side").evaluate(
-      node => node.getBoundingClientRect().right
-    )).toBeLessThan(2);
-  }
-  await expect(page.getByRole("heading", { name: "Quanto pode custar uma recompensa?" })).toBeVisible();
-}
-
-for (const width of [390, 768, 1440]) {
- test("portal simula custo dos pontos sem pedir acesso financeiro em "+width+"px",
- async({page},testInfo)=>{
-  await page.setViewportSize({width,height:width===390?844:900});
-  await mockAuthenticated(page);
-  let attempts=0;
-  await page.route("**/api/v1/tenants/**/margin-simulations/",route=>{
-   attempts+=1;
-   return route.fulfill({status:405,contentType:"application/json",
-    body:JSON.stringify({detail:"Simulação não permitida."})});
-  });
-  await enterMargin(page,width);
-  await expect(page.getByText("Isso não é o lucro da loja.",{exact:false})).toBeVisible();
-  await page.getByRole("textbox",{name:"Valor da próxima compra"}).fill("200,00");
-  await page.getByRole("textbox",{name:"Desconto por recompensa"}).fill("5,00");
-  await page.getByRole("spinbutton",{name:"Quantidade máxima de resgates"}).fill("20");
-  await expect(page.getByText("R$ 100,00",{exact:false})).toBeVisible();
-  await expect(page.getByText("R$ 195,00",{exact:false})).toBeVisible();
-  expect(attempts).toBe(0);
-  const overflow=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
-  expect(overflow).toBeLessThanOrEqual(1);
-  await page.screenshot({path:testInfo.outputPath("simple-cost-"+width+".png"),fullPage:true});
- });
-}
-
 test("a tela de login não expõe números demonstrativos", async ({ page }) => {
   await page.route("**/api/v1/auth/session/", route => route.fulfill({
     status: 200, contentType: "application/json",
@@ -129,8 +90,8 @@ test("login e logout respeitam sessão e CSRF de frontend", async ({ page }) => 
   await page.getByLabel("E-mail").fill("pilot@example.invalid");
   await page.getByLabel("Senha",{exact:true}).fill("example-only");
   await page.getByRole("button", { name: "Entrar" }).click();
-  await expect(page.getByRole("heading", { name: "O próximo passo da sua loja." })).toBeVisible();
-  await expect(page.getByText("Bibelô — ambiente piloto").first()).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Seu clube hoje" })).toBeVisible();
+  await expect(page.getByLabel("Loja selecionada").locator("option:checked")).toHaveText("Bibelô — ambiente piloto");
   await page.getByRole("button", { name: "Sair da conta" }).click();
   await expect(page.getByRole("heading", { name: "Bem-vindo de volta." })).toBeVisible();
 });
@@ -219,7 +180,7 @@ test("confirmação de e-mail apaga token da URL e entra na loja",async ({page})
   await page.goto("/confirmar-conta#token=synthetic-token-only");
   await expect(page).toHaveURL(/\/confirmar-conta$/);
   await page.getByRole("button",{name:"Confirmar e acessar"}).click();
-  await expect(page.getByText("Loja criada pelo lojista").first()).toBeVisible();
+  await expect(page.getByLabel("Loja selecionada").locator("option:checked")).toHaveText("Loja criada pelo lojista");
 });
 
 test("link de nova conta vence o painel antigo sem mesclar sessões", async ({page}) => {
@@ -257,7 +218,7 @@ test("link de nova conta vence o painel antigo sem mesclar sessões", async ({pa
   await expect(page).toHaveURL(/\/confirmar-conta$/);
   expect(confirmCalls).toBe(0);
   await page.getByRole("button",{name:"Confirmar e acessar"}).click();
-  await expect(page.getByText("Nova empresa confirmada").first()).toBeVisible();
+  await expect(page.getByLabel("Loja selecionada").locator("option:checked")).toHaveText("Nova empresa confirmada");
   await expect(page.getByText("Bibelô — ambiente piloto")).toHaveCount(0);
   await expect(page).toHaveURL("/app/visao-geral");
   expect(confirmCalls).toBe(1);

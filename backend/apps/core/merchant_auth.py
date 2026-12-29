@@ -8,6 +8,8 @@ from urllib.parse import urlsplit
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import validate_email
+
+from .email_rules import clean_email
 from django.contrib.auth import get_user_model
 from django.db.models import Q
 from django.utils import timezone
@@ -18,13 +20,8 @@ CHALLENGE_LIFETIME = timedelta(minutes=30)
 
 
 def normalize_email(value):
-    if not isinstance(value, str):
-        raise ValidationError("E-mail inválido.")
-    email = value.strip().casefold()
-    if not email or len(email) > 254 or any(ord(char) < 32 for char in email):
-        raise ValidationError("E-mail inválido.")
-    validate_email(email)
-    return email
+    """Contrato do lojista: ValidationError. A regra vive em core.email_rules."""
+    return clean_email(value)
 
 
 def canonical_email(email):

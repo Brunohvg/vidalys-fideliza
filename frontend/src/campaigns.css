@@ -1,0 +1,54 @@
+/* Meu clube -> Campanhas.
+   Arquivo completo e consolidado: tudo que o painel de campanhas usa está aqui.
+
+   A hierarquia visual existe para separar dois botões que o lojista confunde:
+   publicar (mostra) e creditar (paga). Creditar é o único primário da linha, e
+   a confirmação dele é um bloco inteiro, não um texto de apoio. */
+
+.cp-wrap{display:flex;flex-direction:column;gap:14px}
+.cp-empty{margin:0;line-height:1.55}
+
+/* Objetivo: cartão clicável, porque a diferença entre eles é o texto de apoio. */
+.cp-goals{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.cp-goal{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:64px;
+ padding:12px 14px;border-radius:14px;border:1px solid var(--vf-border);
+ background:var(--vf-surface);text-align:left;cursor:pointer}
+.cp-goal strong{font-size:14px;font-weight:800;color:var(--vf-purple-900)}
+.cp-goal small{font-size:12px;font-weight:600;line-height:1.4;color:var(--vf-ink-soft)}
+.cp-goal.is-on{border-color:var(--vf-primary);
+ background:color-mix(in srgb,var(--vf-primary) 8%,var(--vf-surface));
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--vf-primary) 14%,transparent)}
+.cp-goal:hover{border-color:var(--vf-primary)}
+
+.cp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.cp-item{display:flex;flex-direction:column;gap:10px}
+.cp-message{margin:0;font-size:14px;font-weight:600;line-height:1.5;color:var(--vf-ink)}
+
+.cp-figures{display:flex;flex-wrap:wrap;gap:8px}
+.cp-figures span{display:inline-flex;align-items:center;gap:6px;padding:6px 10px;border-radius:99px;
+ font-size:13px;font-weight:700;color:var(--vf-ink);background:var(--vf-canvas);
+ border:1px solid var(--vf-border)}
+.cp-figures svg{flex:none;color:var(--vf-ink-soft)}
+.cp-figures b{font-weight:800}
+
+.cp-paid{margin:0;font-size:13px;font-weight:700;color:var(--vf-ink-soft)}
+.cp-paid.is-done{color:var(--vf-primary)}
+
+.cp-actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.cp-actions .vf-btn{min-height:44px}
+
+/* Creditar não volta atrás: a confirmação ocupa espaço e diz o custo. */
+.cp-confirm{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;
+ background:color-mix(in srgb,var(--vf-gold) 16%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-gold) 60%,transparent)}
+.cp-confirm p{display:flex;align-items:flex-start;gap:8px;margin:0;
+ font-size:13px;font-weight:600;line-height:1.5;color:var(--vf-ink)}
+.cp-confirm svg{flex:none;margin-top:2px;color:var(--vf-gold)}
+.cp-confirm b{font-weight:800}
+
+.cp-result{margin:0;line-height:1.5}
+
+@media (max-width:620px){
+ .cp-actions{justify-content:stretch}
+ .cp-actions .vf-btn{flex:1 1 140px;justify-content:center}
+}

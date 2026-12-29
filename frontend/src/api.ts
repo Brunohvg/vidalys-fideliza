@@ -30,6 +30,9 @@ export type TenantPreferences = {
   branding: TenantBranding; public_link: null;
   features: {
     public_signup_enabled: boolean;
+    /** Por que a adesão desta loja ainda não abriu. Vazio = aberta. */
+    signup_blockers?: string[];
+    subscription?: SubscriptionView;
     email_delivery_enabled: boolean;
     customer_preview_enabled: boolean;
     cashback_activation_enabled: false;
@@ -122,7 +125,7 @@ async function getJson<T>(url: string): Promise<T> {
   return readResponse<T>(response);
 }
 
-async function writeJson<T>(method: "POST" | "PATCH", url: string, body: object): Promise<T> {
+async function writeJson<T>(method: "POST" | "PATCH" | "PUT", url: string, body: object): Promise<T> {
   const csrf = cookie("csrftoken");
   if (!csrf) throw new ApiError("Sessão de segurança não iniciada. Atualize a página.", 403);
   const response = await requestWithTimeout(url, {
@@ -294,13 +297,32 @@ export type DiscountRewardDraft = {
 };
 export type DiscountRewardDraftInput = Omit<DiscountRewardDraft,
   "id"|"status"|"published"|"published_at"|"redemption_enabled">;
-export type PointCampaignDraft = {
-  id:string;goal:"second_purchase"|"reactivation"|"recurrence";
-  bonus_points:number;max_customers:number;maximum_bonus_points:number;
-  status:"draft";published:false;sending_enabled:false;
+export type CampaignGoal = "second_purchase"|"reactivation"|"recurrence"|"near_reward"|"multiplier"|"birthday";
+export type CampaignAudience = {
+  eligible:number;reached:number;comparison:number;max_cost_cents:number;max_cost_if_full_cents:number;
 };
-export type PointCampaignDraftInput = Pick<PointCampaignDraft,
-  "goal"|"bonus_points"|"max_customers">;
+export type PointCampaignDraft = {
+  id:string;goal:CampaignGoal;
+  bonus_points:number;max_customers:number;maximum_bonus_points:number;
+  title:string;message:string;display_title:string;display_message:string;
+  starts_on:string|null;ends_on:string|null;
+  window_days:number;inactive_days:number;near_points:number;multiplier:number;holdout_percent:number;
+  status:"draft"|"scheduled"|"live"|"ended";published:boolean;published_at:string|null;
+  sending_enabled:false;
+  /** Quantas pessoas JÁ receberam o bônus. Era fixo em false; hoje é contagem. */
+  points_credited:number;
+  audience:CampaignAudience;
+  result?:{reached:number;reached_returned:number;comparison:number;comparison_returned:number}|null;
+};
+export type PointCampaignDraftInput = {
+  goal:CampaignGoal;bonus_points:number;max_customers:number;
+  title?:string;message?:string;starts_on?:string|null;ends_on?:string|null;
+  window_days?:number;inactive_days?:number;near_points?:number;multiplier?:number;holdout_percent?:number;
+};
+export type MemberOffer = {
+  id:string;goal:CampaignGoal;title:string;message:string;bonus_points:number;
+  multiplier:number|null;ends_on:string|null;
+};
 
 export type ManualSaleRecord = {
   id:string;channel:"counter";reference:string;participant_id:string|null;
@@ -309,14 +331,68 @@ export type ManualSaleRecord = {
   created_at:string;reviewed_at:string|null;submitted_by_me:boolean;
   reviewed_by_me:boolean;review_mode:"self_review"|"another_operator"|null;
   review_note:string|null;
+  suggested_participant?:{id:string;display_name:string;phone_last4:string|null;can_link?:boolean}|null;
   points_credited:false;cashback_credited:false;
+  /* Piloto de pontos no balcão (opcionais para respostas antigas). */
+  points_issued?:number|null;points_unlock_at?:string|null;
+  points_preview?:number;points_capped?:boolean;
+  redemption?:{title:string;points:number;discount_cents:number;state:"reserved"|"redeemed"|"cancelled"}|null;
+  alerts?:string[];can_undo?:boolean;submitted_by_name?:string|null;
 };
+export type SiteCoupon={code:string;discount_cents:number;min_order_cents:number;expires_at:string;apply_url:string;
+  source:"giftback"|"reward";title:string;state:"issuing"|"issued"|"uncertain"};
+export type SiteState={connected:boolean;orders_scope:boolean;coupons_scope:boolean;webhooks:boolean;coupons_server:boolean;
+  earning_ready:boolean;coupons_ready:boolean;online_earning:boolean;online_coupons:boolean;coupon_combines:boolean;
+  coupons_paused:boolean;coupons_active:number;coupons_used:number;coupons_pending?:number};
+export type ClubResults={days:number;program:ProgramInfo;members_active:number;purchases:number;revenue_cents:number;buyers:number;
+  came_back:number;issued:number;used:number;expired:number;reversed:number;discount_cents:number;pulled_revenue_cents:number;
+  cost_bps:number|null;open:{pending:number;available:number;reserved:number};months:{month:string;issued:number;used:number}[];
+  counter:{sales:number;with_member:number;member_cents:number;other_cents:number};causal_claim:false;
+  funnel:SiteFunnel};
+/** Pedido que chegou x pedido que virou crédito. Mede o que a tela do clube
+ *  não contava: integração verde e resultado zero ao mesmo tempo. */
+export type SiteFunnel={
+  days:number;orders_arrived:number;sales_recorded:number;credited:number;missed:number;
+  members_active:number;headline:string;
+  blocked:{state:string;count:number;reason:string;what_to_do:string}[];
+};
+export type ProgramInfo={mode:"points"}|{mode:"giftback";percent_bps:number;cap_cents:number;min_order_cents:number;validity_days:number;hold_days:number};
+export type ProgramModeState={
+  mode:"points"|"giftback";saved:boolean;giftback_bps:number;giftback_cap_cents:number;
+  giftback_min_order_cents:number;giftback_validity_days:number;giftback_hold_days:number;average_ticket_cents?:number;
+  /** Carência mínima exigida para liberar o modo comercial nos canais do site.
+   *  Vem do backend para não existirem dois números que divergem com o tempo. */
+  site_min_hold_days?:number;
+  /** Se a carência pesa no comercial DESTA loja. Só vale para loja da Nuvemshop
+   *  que ganha crédito ou emite cupom pelo site. */
+  hold_affects_commercial?:boolean;
+};
+export type ProgramModeInput=Omit<ProgramModeState,
+  "saved"|"average_ticket_cents"|"site_min_hold_days"|"hold_affects_commercial">;
+export type CounterWallet={
+  program?:ProgramInfo;credit?:{available_cents:number;min_order_cents:number;in_site_coupon_cents?:number}|null;
+  pilot_active:boolean;available:number;pending:number;reserved:number;next_expiry?:string|null;
+  rewards:{id:string;title:string;points_cost:number;discount_cents:number;min_order_cents:number;affordable:boolean;exhausted:boolean}[];
+  next_reward:{title:string;points_cost:number;missing:number;discount_cents:number}|null;
+};
+export type CounterPilotState={
+  allowed:boolean;active:boolean;per_sale_cap_points:number;budget_points:number;issued_points:number;
+  activated_at:string|null;paused_at:string|null;
+  rule:{points:number;per_cents:number;hold_days:number;validity_days:number}|null;counter_rewards:number;site_rewards?:number;
+  program?:ProgramInfo;notices?:{reachable_members:number;emails_queued:number};site?:SiteState|null;
+  operation?:OperationState;channels?:ClubChannels;
+};
+export type OperationState={mode:"test"|"commercial";max_per_sale:number;max_budget:number;commercial_at:string|null;
+  blockers:string[];effective_per_sale?:number;effective_budget?:number};
 export type ManualSaleInput = {
   reference:string;eligible_amount_cents:number;
   participant_id:string|null;reported_paid_at:string;evidence_reference:string;
+  customer_phone?:string;reward_id?:string;use_credit?:boolean;
 };
+export type PhoneMatch={id:string;display_name:string;phone_last4:string|null;status:string};
 export type ManualSaleList = {
-  mode:"manual_review_only";points_credited:false;items:ManualSaleRecord[];
+  mode:"manual_review_only"|"pilot_points";points_credited:false;items:ManualSaleRecord[];
+  pilot_active?:boolean;average_ticket_cents?:number;program?:ProgramInfo;channels?:ClubChannels;
 };
 export type ManualSaleResult = {
   already_recorded:boolean;sale:ManualSaleRecord;
@@ -324,7 +400,7 @@ export type ManualSaleResult = {
 export type ManualSaleReviewResult = {
   sale:ManualSaleRecord;manual_evidence_reviewed:true;
   review_mode:"self_review"|"another_operator";
-  independent_payment_proof:false;points_credited:false;
+  independent_payment_proof:false;points_credited:boolean;points?:number;points_reason?:string;
 };
 export type PointRuleDraft = {
   version:number;points:number;per_cents:number;hold_days:number;validity_days:number;
@@ -334,8 +410,22 @@ export type PointRuleDraftResult = PointRuleDraft & {
   example_for_100_reais:number;points_credited:false;
 };
 
+export type ParticipantDetail = {
+  participant:ProgramParticipant;
+  profile:{email_verified:boolean;marketing_opt_in:boolean;birth_day:number|null;birth_month:number|null;terms_version:string};
+  sales:{id:string;channel:string;reference:string;amount_cents:number;at:string|null;state:string;order_status:string}[];
+  offers:MemberOffer[];program?:ProgramInfo;channels?:ClubChannels;
+  wallet?:ClientWallet;awaiting_review?:number;
+};
+/** Saldo da cliente por situação (ledger). A liberação é automática pelo prazo da regra. */
+export type ClientWallet = {
+  available:number;pending:number;reserved:number;
+  next_release:{at:string;amount:number}|null;next_expiry:{at:string;amount:number}|null;
+  recent:{id:string;kind:string;label:string;status:string;delta:number;amount:number;at:string}[];
+};
 export type ProgramParticipant = {
   id: string;
+  phone_last4?: string|null;
   customer_reference: string;
   nuvemshop_customer_linked:boolean;
   manual_sales_count:number;
@@ -358,6 +448,12 @@ export type ProgramParticipant = {
   cashback_reserved_cents: number | null;
   balance_status: "not_implemented" | "ledger_only";
 };
+
+export type ClubTier={id:string;name:string;minimum_spend_cents:number;multiplier_bps:number;
+  /** Participantes ativas que estão neste nível agora. */ members:number};
+export type ClubTierInput={name:string;minimum_spend_cents:number;multiplier_bps:number};
+export type ClubTierList={items:ClubTier[];max_tiers:number;has_entry_tier:boolean;
+  members_without_tier:number;active_members:number;grants_no_balance:true};
 
 export type CashbackWalletView = {
   mode: "ledger_read_only";
@@ -383,6 +479,7 @@ export type ProgramTerms = {
 export type ProgramTermsStatus = {
   mode: "approval_required";
   public_signup_enabled: boolean;
+  signup_blockers?: string[];
   terms: ProgramTerms | null;
 };
 export type CustomerLinkApproved = {
@@ -403,10 +500,13 @@ export type EnrollmentPending = {
   id: string; name: string; email: string; terms_version: string;
   accepted_at: string; marketing_opt_in: boolean;
   status: "pending_verification" | "email_verified";
+  /** Loja com o clube: por que não entrou sozinha. */
+  reason?: "not_activated" | "duplicate" | "existing_needs_review" | null;
 };
 export type EnrollmentPendingList = {
   mode: "consents_pending_identity_verification";
   total: number; items: EnrollmentPending[]; note: string;
+  club?: boolean; awaiting_email?: number;
 };
 export type InvitationCreated = {
   mode: "invitation_only"; token: string; expires_at: string;
@@ -457,7 +557,7 @@ export type PaidOrderInspection = {
   reported_customer_paid_cents:number|null;
   reported_payment_differs_from_total:boolean|null;
   reported_paid_amount_is_not_psp_proof:true;
-  participant_verified:boolean;
+  participant_verified:boolean;participant_name?:string;club_units?:number;
   review_status:"blocked_cancelled"|"blocked_refund"|"blocked_chargeback"|"not_paid"|
     "payment_date_missing"|"customer_not_verified"|
     "manual_payment_review"|"reported_paid_amount_review"|
@@ -477,7 +577,7 @@ export type NuvemshopConnectionStatus = {
   };
   connection_check?: {
     next_step: "activate_tenant" | "configure_app" | "authorize_store" |
-      "grant_read_products_and_reinstall" | "verify_catalog_with_live_get";
+      "grant_read_products_and_reinstall" | "verify_catalog_with_live_get" | "reinstall_app";
     installation_recorded: boolean;
     catalog_scope_granted: boolean;
     live_access_checked: false;
@@ -485,10 +585,14 @@ export type NuvemshopConnectionStatus = {
     permissions_must_be_changed_in_partner_portal: boolean;
     reinstallation_required_after_scope_change: boolean;
   };
+  /** Preenchido pelo webhook app/uninstalled (ISO 8601). */
+  uninstalled_at?: string | null;
+  /** Último aviso assinado de pedido recebido (ISO 8601). */
+  last_order_event_at?: string | null;
   store_id: string | null;
   scope: string | null;
-  mode: "read_products_only";
-  ready_for_write: false;
+  mode: "read_write_coupons"|"read_only";
+  ready_for_write: boolean;
   customer_matching?: {
     preview_enabled: boolean;
     customer_scope_granted: boolean;
@@ -558,7 +662,7 @@ export const merchantApi = {
       "PATCH","/api/v1/tenants/"+encodeURIComponent(tenantId)+
       "/loyalty/reward-drafts/"+encodeURIComponent(id)+"/publication/",{published}),
   listPointCampaignDrafts:(tenantId:string)=>getJson<{
-    mode:"draft_only";activation_available:false;items:PointCampaignDraft[]
+    mode:string;activation_available:false;items:PointCampaignDraft[]
   }>("/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"),
   savePointCampaignDraft:(tenantId:string,payload:PointCampaignDraftInput)=>
     postJson<{mode:"draft_only";campaign:PointCampaignDraft;messages_sent:false}>(
@@ -566,13 +670,49 @@ export const merchantApi = {
   updatePointCampaignDraft:(tenantId:string,id:string,payload:PointCampaignDraftInput)=>
     writeJson<{mode:"draft_only";campaign:PointCampaignDraft;messages_sent:false}>(
       "PATCH", "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/", payload),
+  previewCampaignAudience:(tenantId:string,payload:PointCampaignDraftInput)=>
+    postJson<{audience:CampaignAudience;saved:false}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/audience/",payload),
+  publishPointCampaign:(tenantId:string,id:string,published:boolean)=>
+    postJson<{campaign:PointCampaignDraft;messages_sent:false}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/publish/",{published}),
+  /** Paga o bônus. Separado de publicar de propósito: publicar mostra, creditar
+      mexe no ledger. Devolve quantos receberam e quantos ficaram sem orçamento. */
+  creditPointCampaign:(tenantId:string,id:string)=>
+    postJson<{campaign:PointCampaignDraft;messages_sent:false;
+      granted:number;points:number;skipped_budget:number;budget_left:number}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/credit/",{}),
   deletePointCampaignDraft:(tenantId:string,id:string)=>
     deleteJson<{deleted:true;id:string}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-campaign-drafts/"+encodeURIComponent(id)+"/"),
+  getReferralProgram:(tenantId:string)=>
+    getJson<ReferralProgram>("/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/referral/"),
+  saveReferralProgram:(tenantId:string,body:ReferralProgramInput)=>
+    writeJson<ReferralProgram>("PUT","/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/referral/",body),
+  listClubTiers:(tenantId:string)=>getJson<ClubTierList>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"),
+  createClubTier:(tenantId:string,payload:ClubTierInput)=>
+    postJson<ClubTierList&{tier:ClubTier}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/",payload),
+  updateClubTier:(tenantId:string,id:string,payload:ClubTierInput)=>
+    writeJson<ClubTierList&{tier:ClubTier}>(
+      "PATCH","/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"+encodeURIComponent(id)+"/",payload),
+  deleteClubTier:(tenantId:string,id:string)=>
+    deleteJson<ClubTierList&{deleted:true}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/club-tiers/"+encodeURIComponent(id)+"/"),
   listManualSales: (tenantId:string)=>getJson<ManualSaleList>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"),
   createManualSale: (tenantId:string,data:ManualSaleInput)=>postJson<ManualSaleResult>(
     "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/",data),
+  findParticipantByPhone: (tenantId:string,phone:string)=>postJson<{match:PhoneMatch|null}>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/by-phone/",{phone}),
+  participantDetail: (tenantId:string,participantId:string)=>getJson<ParticipantDetail>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/"+encodeURIComponent(participantId)+"/"),
+  setParticipantStatus: (tenantId:string,participantId:string,status:"active"|"paused")=>postJson<ParticipantDetail>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/"+encodeURIComponent(participantId)+"/status/",{status}),
+  setParticipantPhone: (tenantId:string,participantId:string,phone:string)=>postJson<{participant:PhoneMatch}>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/"+encodeURIComponent(participantId)+"/phone/",
+    {phone,customer_informed:true}),
   linkManualSale: (tenantId:string,saleId:string,participantId:string)=>
     postJson<{sale:ManualSaleRecord;identity_status:string;payment_verified:false;points_credited:false}>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+
@@ -581,6 +721,62 @@ export const merchantApi = {
     postJson<ManualSaleReviewResult>(
       "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+
       encodeURIComponent(saleId)+"/review/",{decision,note}),
+  confirmManualSales: (tenantId:string,ids:string[])=>
+    postJson<{confirmed:string[];skipped:string[];points:number}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/confirm-batch/",{ids}),
+  removeManualSale: (tenantId:string,saleId:string,reason:string)=>postJson<{removed:true;returned?:number;reversed?:number;recovered?:number}>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+encodeURIComponent(saleId)+"/remove/",{reason}),
+  createParticipant: (tenantId:string,data:{name:string;email:string;phone?:string;authorized:boolean})=>
+    postJson<ParticipantDetail&{email_confirmation:"sent"|"confirmed"}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/new/",data),
+  removeParticipant: (tenantId:string,participantId:string,reason:string)=>postJson<{removed:true;reversed:number}>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/participants/"+encodeURIComponent(participantId)+"/remove/",{confirm:true,reason}),
+  undoManualSale: (tenantId:string,saleId:string)=>postJson<{sale:ManualSaleRecord}>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/manual/"+encodeURIComponent(saleId)+"/undo/",{}),
+  counterWallet: (tenantId:string,participantId:string)=>getJson<CounterWallet>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/counter/participants/"+encodeURIComponent(participantId)+"/wallet/"),
+  team: (tenantId:string)=>getJson<TeamView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"),
+  addTeamMember: (tenantId:string,email:string,role:TeamRole)=>
+    postJson<{member:TeamMember}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/",{email,role}),
+  changeTeamRole: (tenantId:string,membershipId:string,role:TeamRole)=>
+    writeJson<{member:TeamMember}>("PATCH",
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"+encodeURIComponent(membershipId)+"/",
+      {role}),
+  removeTeamMember: async (tenantId:string,membershipId:string)=>{
+    const csrf=cookie("csrftoken");
+    if(!csrf) throw new ApiError("Sessão de segurança não iniciada. Atualize a página.",403);
+    const response=await requestWithTimeout(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/team/"+encodeURIComponent(membershipId)+"/",
+      {method:"DELETE",credentials:"same-origin",headers:{"X-CSRFToken":csrf}});
+    if(!response.ok) await readResponse<unknown>(response);
+  },
+  storefrontPromo: (tenantId:string)=>getJson<StorefrontPromoView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/storefront/promo/"),
+  saveStorefrontPromo: (tenantId:string,promo:Partial<StorefrontPromo>)=>
+    writeJson<{promo:StorefrontPromo}>("PUT",
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/storefront/promo/",promo),
+  billingPlans: (tenantId:string)=>getJson<BillingView>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/plans/"),
+  chooseBillingPlan: (tenantId:string,planCode:string)=>
+    postJson<{subscription:SubscriptionView;payment:PaymentOptions}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/choose/",{plan_code:planCode}),
+  payBillingPlan: (tenantId:string,planCode:string,method:"card"|"pix"|"boleto")=>
+    postJson<{checkout_url:string;method:string;renews:boolean}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/billing/pay/",
+      {plan_code:planCode,method}),
+  clubResults: (tenantId:string,days:30|90)=>getJson<ClubResults>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/results/?days="+days),
+  programMode: (tenantId:string)=>getJson<ProgramModeState>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/program-mode/"),
+  saveProgramMode: (tenantId:string,data:ProgramModeInput)=>postJson<ProgramModeState>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/program-mode/",data),
+  counterPilot: (tenantId:string)=>getJson<CounterPilotState>(
+    "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/pilot/"),
+  setCounterPilot: (tenantId:string,data:{active?:boolean;per_sale_cap_points?:number;budget_points?:number;
+    online_earning?:boolean;online_coupons?:boolean;coupon_combines?:boolean;coupons_paused?:boolean;counter_enabled?:boolean})=>
+    postJson<CounterPilotState>("/api/v1/tenants/"+encodeURIComponent(tenantId)+"/sales/pilot/",data),
   getPointRuleDraft: (tenantId:string)=>getJson<{
     mode:"draft_only";activation_available:false;rule:PointRuleDraft|null
   }>("/api/v1/tenants/"+encodeURIComponent(tenantId)+"/loyalty/point-rule-draft/"),
@@ -622,6 +818,9 @@ export const merchantApi = {
       "PATCH","/api/v1/tenants/"+encodeURIComponent(tenantId)+"/settings/",
       {...input, expected_version:expectedVersion}
     ),
+  setClubAddress: (tenantId:string, slug:string) =>
+    postJson<{slug:string;updated:boolean}>(
+      "/api/v1/tenants/"+encodeURIComponent(tenantId)+"/settings/address/",{slug}),
   getSession: () => getJson<SessionInfo>("/api/v1/auth/session/"),
   listParticipants: (tenantId: string, opts?: {
     q?: string; status?: "active" | "paused" | "all"; offset?: number
@@ -651,17 +850,21 @@ export const merchantApi = {
       "/enrollment-submissions/" + encodeURIComponent(submissionId) +
       "/customer-match/preview/", {}
     ),
+  activateEnrollment: (tenantId:string, submissionId:string) =>
+    postJson<{outcome:string;participant_id:string}>(
+      "/api/v1/tenants/" + encodeURIComponent(tenantId) +
+      "/enrollment-submissions/" + encodeURIComponent(submissionId) + "/activate/", {}),
   approveCustomerLink: (tenantId:string, submissionId:string, customerId:string) =>
     postJson<CustomerLinkApproved>(
       "/api/v1/tenants/" + encodeURIComponent(tenantId) +
       "/enrollment-submissions/" + encodeURIComponent(submissionId) +
       "/customer-match/approve/", {customer_id:customerId, confirm:true}
     ),
-  participantWallet: (tenantId: string, participantId: string) =>
-    getJson<CashbackWalletView>(
-      "/api/v1/tenants/" + encodeURIComponent(tenantId) +
-      "/participants/" + encodeURIComponent(participantId) + "/wallet/"
-    ),
+  /** Fim da instalação pela loja de aplicativos: liga a loja a quem está logado. */
+  claimInstall:(token:string,storeName?:string)=>
+    postJson<{tenant_id:string;store_slug:string;store_name:string;store_id:string}>(
+      "/api/v1/nuvemshop/install/claim/",
+      storeName?{token,store_name:storeName}:{token}),
   recentNuvemshopOrders:(tenantId:string)=>
     getJson<RecentOrdersPreview>("/api/v1/tenants/"+
       encodeURIComponent(tenantId)+"/nuvemshop/orders/recent/preview/"),
@@ -755,22 +958,53 @@ export type MemberClubPublic = {
   terms:ProgramTerms|null;
   signup_available:boolean;points_enabled:boolean;rewards_enabled:boolean;redemption_enabled:boolean;
   published_rewards?:MemberClubReward[];
+  earning?:{points:number;per_cents:number;hold_days:number;validity_days:number}|null;program?:ProgramInfo;
+  channels?:ClubChannels;
 };
+/* Onde o clube funciona na loja. Sem o campo (servidor antigo), vale o comportamento com balcão. */
+export type ClubChannels={site:boolean;counter:boolean};
 export type MemberClubReward = {
   id:string;title:string;points_cost:number;discount_cents:number;
   min_order_cents:number;redemption_unit:"points"|"cashback";status:"available"|"locked"|"paused"|"sold_out";
   points_missing:number|null;redemption_enabled:boolean;
+  /** Loja com o clube: decisão única do servidor (a mesma que o cupom do site e o vale do caixa exigem). */
+  availability?:RewardAvailability;
 };
+/** Assinatura da loja. Atraso para só o crédito novo: resgate e extrato seguem. */
+export type SubscriptionView = {
+  plan:{code:string;name:string;price_cents:number;max_participants:number|null}|null;
+  provider?:"nuvemshop"|"mercadopago"|"manual";
+  state?:"trialing"|"active"|"past_due"|"canceled"|null;
+  state_label?:string;
+  trial_ends_at?:string|null;period_end?:string|null;
+  grants_allowed:boolean;blockers:string[];
+};
+export type RewardAvailability = {
+  state:"ready"|"waiting"|"missing"|"paused"|"sold_out"|"unavailable";missing:number;site:boolean;counter:boolean;
+};
+export type RedeemChannels = {paused:boolean;site:boolean;counter:boolean};
+export type MemberProfile = {
+  display_name:string;email:string;phone_last4:string;
+  birth_day:number|null;birth_month:number|null;marketing_opt_in:boolean;
+};
+export type MemberProfileInput = Partial<{name:string;phone:string;birth_day:number|null;birth_month:number|null;marketing_opt_in:boolean}>;
 export type MemberClubPrivate = {
-  store_name:string;display_name:string;
+  store_name:string;display_name:string;phone_last4?:string;
+  email?:string;birth_day?:number|null;birth_month?:number|null;marketing_opt_in?:boolean;
+  session_expires_at?:string;offers?:MemberOffer[];
   status:"active"|"paused"|"awaiting_link";joined_at:string|null;
   terms:ProgramTerms;
   points_balance:number|null;points_pending:number|null;points_expiring:number|null;
-  points_status:"not_active"|"ledger_only"|"verified";
+  redeem?:RedeemChannels|null;
+  points_status:"not_active"|"ledger_only"|"verified"|"counter";
+  redemption_place?:"counter"|"site"|null;program?:ProgramInfo;channels?:ClubChannels;
+  site?:{coupons_enabled:boolean;coupons:SiteCoupon[]}|null;
   available_rewards:MemberClubReward[];
   transactions:Array<{id:string;kind:string;points_delta:number;created_at:string;description:string}>;
   redemption_enabled:boolean;orders_verified:boolean;note:string;
   vip_level?:string|null;vip_next_level?:string|null;vip_progress_percent?:number|null;
+  /** Multiplicador do nível dela, em bps. 10000 = taxa normal. */
+  vip_multiplier_bps?:number|null;
   cashback_balance_cents?:number|null;cashback_pending_cents?:number|null;
   cashback_status?:"ledger_only"|"not_active";
   missions?:Array<{id:string;title:string;state:"eligible"|"planned"}>;
@@ -785,16 +1019,35 @@ export type EmailActionResult = {
   message: string;
 };
 
+export type ReferralProgram={active:boolean;referrer_points:number;friend_points:number;
+  minimum_purchase_cents:number;settled:number;waiting:number;
+  pays_on_first_purchase:true;grants_no_balance:true};
+export type ReferralProgramInput={active:boolean;referrer_points:number;friend_points:number;
+  minimum_purchase_cents:number};
+/** O convite da cliente. available:false quando a loja não ligou a indicação. */
+export type MemberReferral={available:false}|{available:true;code:string;
+  referrer_points:number;friend_points:number;minimum_purchase_cents:number;
+  invited:number;settled:number;points_earned:number;can_use_a_code:boolean};
+
 export const publicEnrollmentApi = {
   club:(slug:string)=>getJson<MemberClubPublic>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/"),
   clubMe:(slug:string)=>getJson<MemberClubPrivate>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/me/"),
-  clubIssueVoucher:(slug:string,rewardId:string)=>postJson<{
-    code:string;voucher_id:string;discount_cents:number;expires_at:string;external_coupon_created:false;
-  }>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/vouchers/issue/",{reward_id:rewardId}),
+  clubReferral:(slug:string)=>
+    getJson<MemberReferral>("/api/v1/public/clubs/"+encodeURIComponent(slug)+"/indicacao/"),
+  clubUseReferral:(slug:string,code:string)=>
+    postJson<{accepted:true;friend_points:number;minimum_purchase_cents:number}>(
+      "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/indicacao/usar/",{code}),
   clubRequestAccess:(slug:string,email:string)=>postJson<{status:"accepted"}>(
     "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/request/",{email}),
-  clubConfirmAccess:(slug:string,token:string)=>postJson<{authenticated:true}>(
-    "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/confirm/",{token}),
+  clubConfirmAccess:(slug:string,token:string,remember=false)=>postJson<{authenticated:true}>(
+    "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/confirm/",{token,remember}),
+  clubEnterWithCode:(slug:string,email:string,code:string,remember:boolean)=>postJson<{authenticated:true}>(
+    "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/access/code/",{email,code,remember}),
+  clubUpdateProfile:(slug:string,data:MemberProfileInput)=>writeJson<{profile:MemberProfile;updated:true}>(
+    "PATCH","/api/v1/public/clubs/"+encodeURIComponent(slug)+"/me/profile/",data),
+  clubCreateCoupon:(slug:string,rewardId?:string)=>postJson<{coupon:SiteCoupon}>(
+    "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/coupons/",rewardId?{reward_id:rewardId}:{}),
+  clubExportUrl:(slug:string)=>"/api/v1/public/clubs/"+encodeURIComponent(slug)+"/me/export/",
   clubLogout:(slug:string)=>postJson<{authenticated:false}>(
     "/api/v1/public/clubs/"+encodeURIComponent(slug)+"/logout/",{}),
   requestWithdrawal: (slug:string,email:string) =>
@@ -809,7 +1062,7 @@ export const publicEnrollmentApi = {
     getJson<PublicStoreProgram>("/api/v1/public/programs/"+encodeURIComponent(slug)+"/"),
   joinStore: (slug:string,data:{
     name:string;email:string;terms_version:string;
-    accepted_terms:boolean;marketing_opt_in:boolean;
+    accepted_terms:boolean;marketing_opt_in:boolean;phone?:string;
   }) => postJson<PublicStoreJoinResult>(
     "/api/v1/public/programs/"+encodeURIComponent(slug)+"/join/",data),
   prepareCsrf: () => merchantApi.getSession(),
@@ -818,4 +1071,155 @@ export const publicEnrollmentApi = {
   accept: (data:{
     token:string;name:string;email:string;accepted_terms:boolean;marketing_opt_in:boolean;
   }) => postJson<PublicConsentResult>("/api/v1/public/enrollment/accept/",data)
+};
+
+/** Painel do operador da plataforma. Só superusuário; o Django recusa o resto. */
+export type OperatorAttention = {
+  level:"alto"|"medio"|"baixo";
+  code:string;
+  text:string;
+};
+export type OperatorStore = {
+  slug:string; name:string; platform:string; status:string; status_label:string;
+  created_at:string;
+  club:{
+    configured:boolean; active:boolean; mode:string|null; commercial:boolean;
+    counter_enabled:boolean; online_earning:boolean;
+    blockers:string[]; commercial_readiness:string[];
+  };
+  subscription:SubscriptionView;
+  plan_limit:{active:number;limit:number;over:number}|null;
+  signup:{blockers:string[]};
+  participants:{active:number;total:number};
+  reviews:{pending:number;oldest_at:string|null};
+  sales:{total:number;last_at:string|null};
+  integration:{
+    connected:boolean; connected_at:string|null; store_id:string|null;
+    events:number; last_event_at:string|null; stuck_rechecks:number;
+  };
+  attention:OperatorAttention[];
+};
+export type OperatorOverview = {
+  generated_at:string;
+  stores:OperatorStore[];
+  totals:{
+    stores:number; needs_attention:number; high:number; commercial:number;
+    granting:number; participants_active:number; reviews_pending:number;
+  };
+};
+/** Um plano do catálogo, como o operador precisa ver.
+ *
+ *  `needs_republish` é o campo que importa: o preço aqui mudou, mas o Mercado
+ *  Pago continua cobrando `published_price_cents` até alguém republicar. Dois
+ *  números discordando sobre dinheiro tem que aparecer na tela, não ficar
+ *  implícito. */
+export type OperatorPlan = {
+  code:string; name:string; price_cents:number; max_participants:number|null;
+  active:boolean; published:boolean; needs_republish:boolean;
+  published_price_cents:number|null; live_subscriptions:number;
+};
+export type OperatorPlans = {
+  plans:OperatorPlan[];
+  states:{value:string;label:string}[];
+  providers:{value:string;label:string}[];
+  mercadopago_configured:boolean;
+};
+export type PlanInput = Partial<{
+  name:string; price_cents:number; max_participants:number|null; active:boolean;
+}>;
+export type PlanSaved = {plan:OperatorPlan; warnings:string[]};
+export type SubscriptionInput = Partial<{
+  plan_code:string; state:string; provider:string;
+  trial_days:number; paid_until:string; note:string;
+}>;
+
+/** A fila de retaguarda: o que antes só existia no /admin.
+ *
+ *  Os e-mails chegam mascarados do servidor (`ma•••@exemplo.com`). A tela
+ *  nunca recebe o endereço inteiro, então não tem como vazá-lo. */
+export type BackofficeLevel = "alto"|"medio"|"baixo";
+export type PrivacyRow = {
+  id:string; topic:string; topic_label:string; state:string; state_label:string;
+  store_id:string; store_name:string|null; days_waiting:number|null; level:BackofficeLevel;
+};
+export type OrphanRow = {
+  email:string; verified_at:string|null; days_waiting:number|null;
+  active:boolean; level:BackofficeLevel;
+};
+export type DivergenceRow = {
+  store_slug:string; store_name:string; platform:string;
+  installation_store_id:string; tenant_store_id:string|null;
+  updated_at:string; level:BackofficeLevel;
+};
+export type RegistrationAction =
+  "cancel_pending"|"block_pending"|"unblock_pending"|"block_confirmed"|"unblock_confirmed";
+export type RegistrationRow = {
+  id:string; store_name:string; email:string; state_label:string;
+  requested_at:string; days_waiting:number|null;
+  actions:RegistrationAction[]; level:BackofficeLevel;
+};
+export type Backoffice = {
+  privacy:PrivacyRow[]; orphans:OrphanRow[]; divergences:DivergenceRow[];
+  registrations:RegistrationRow[];
+  email:{window_hours:number; total:number; failed:number};
+  totals:{privacy:number; orphans:number; divergences:number;
+          registrations:number; high:number};
+};
+
+export const operatorApi = {
+  stores: () => getJson<OperatorOverview>("/api/v1/operator/stores/"),
+  plans: () => getJson<OperatorPlans>("/api/v1/operator/plans/"),
+  setOperation: (slug:string, mode:"test"|"commercial") =>
+    postJson<{store_slug:string;mode:string;previous:string}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/operation/",
+      {mode, confirm:mode.toUpperCase()}),
+  setSubscription: (slug:string, changes:SubscriptionInput) =>
+    postJson<{store_slug:string;subscription:SubscriptionView}>(
+      "/api/v1/operator/stores/"+encodeURIComponent(slug)+"/subscription/",
+      {...changes, confirm:"CONFIRMO"}),
+  createPlan: (code:string, changes:PlanInput) =>
+    postJson<PlanSaved>("/api/v1/operator/plans/", {code, ...changes, confirm:"CONFIRMO"}),
+  updatePlan: (code:string, changes:PlanInput) =>
+    postJson<PlanSaved>("/api/v1/operator/plans/"+encodeURIComponent(code)+"/",
+                        {...changes, confirm:"CONFIRMO"}),
+  backoffice: () => getJson<Backoffice>("/api/v1/operator/backoffice/"),
+  registrationAction: (id:string, action:RegistrationAction) =>
+    postJson<Backoffice>("/api/v1/operator/registrations/"+encodeURIComponent(id)+"/",
+                         {action, confirm:"CONFIRMO"}),
+  // Palavra própria: publicar manda cobrança para o provedor, salvar não.
+  publishPlan: (code:string) =>
+    postJson<{plan:OperatorPlan}>(
+      "/api/v1/operator/plans/"+encodeURIComponent(code)+"/publish/", {confirm:"PUBLICAR"}),
+};
+
+/** Assinatura vista pelo lojista. `payment.automatic` é falso enquanto a
+ *  cobrança for Pix conferido à mão: a tela não pode fingir que cobra sozinha. */
+export type BillingPlan={code:string;name:string;price_cents:number;max_participants:number|null};
+export type PaymentMethod={id:"card"|"pix"|"boleto";label:string;renews:boolean;note:string};
+export type PaymentOptions={automatic:boolean;how:string;methods:PaymentMethod[]};
+
+export type BillingView={
+  plans:BillingPlan[];trial_days:number;subscription:SubscriptionView;
+  over_plan_limit:{active:number;limit:number;over:number}|null;
+  payment:PaymentOptions;
+};
+
+/** Convite do clube na vitrine da loja. Nasce desligado: vitrine é a loja da
+ *  pessoa, e nada aparece lá sem ela ligar. */
+export type StorefrontPromo={
+  enabled:boolean;layout:"bar"|"card";trigger:"load"|"delay"|"cart";
+  delay_seconds:number;headline:string;body:string;cta:string;accent:string;
+  frequency_days:number;show_cart_value:boolean;
+};
+export type StorefrontPromoView={promo:StorefrontPromo;store_id:string|null};
+
+/** Equipe da loja. Papéis existem desde o começo; a tela não existia. */
+export type TeamRole="owner"|"admin"|"analyst";
+export type TeamMember={
+  id:string;user_id:string;name:string;email:string;
+  role:TeamRole;role_label:string;since:string;
+};
+export type TeamView={
+  members:TeamMember[];my_membership_id:string;my_role:TeamRole;
+  can_manage:boolean;invites_by_email:boolean;
 };

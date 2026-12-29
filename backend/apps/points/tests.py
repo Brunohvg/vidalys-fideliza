@@ -214,3 +214,38 @@ class PointLedgerTest(TestCase):
             with self.assertRaises(ValueError):
                 self.movement(lot,PointEvent.Kind.RELEASE,120,"release-blocked")
         self.assertEqual(lot_balances(lot)["pending"],120)
+
+
+class BalancesByLotTests(PointLedgerTest):
+    """O saldo de muitos lotes numa query só, e igual ao de um por um.
+
+    `lot_balances` consulta um lote por vez, o que é certo para um lote e
+    ruinoso para muitos: o relatório do lojista percorre todos os lotes vivos
+    da loja e a carteira de uma cliente antiga tem um lote por compra. Com
+    cinco mil clientes aquela tela simplesmente não abriria.
+    """
+
+    @override_settings(FIDELIZA_POINTS_WRITES_ENABLED=True, FIDELIZA_LEDGER_WRITES_ENABLED=True)
+    def test_matches_one_by_one_and_runs_in_a_single_query(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        from .services import balances_by_lot
+        lots = [self.issue(source_reference=f"pedido-100{i}", points=100 * (i + 1))[0]
+                for i in range(5)]
+        self.movement(lots[0], PointEvent.Kind.REVERSE_PENDING, 50, "estorno-parcial")
+        um_a_um = {lot.pk: lot_balances(lot) for lot in lots}
+        with CaptureQueriesContext(connection) as queries:
+            em_bloco = balances_by_lot(lots)
+        self.assertEqual(em_bloco, um_a_um)
+        self.assertEqual(len(queries), 1)
+        # A chave é sempre o id, mesmo recebendo os lotes como objetos: quem
+        # chama lê por `lot.pk`, e foi assim que o extrato quebrou da primeira vez.
+        self.assertEqual(set(em_bloco), {lot.pk for lot in lots})
+        from .models import PointLot
+        por_queryset = balances_by_lot(PointLot.objects.filter(pk__in=[lot.pk for lot in lots]))
+        self.assertEqual(por_queryset, em_bloco)
+
+    def test_lot_without_entries_comes_back_zeroed_instead_of_missing(self):
+        """Quem chama soma os três baldes direto, sem conferir se a chave existe."""
+        from .services import balances_by_lot
+        self.assertEqual(balances_by_lot([]), {})

@@ -1,0 +1,62 @@
+/* Meu clube -> Como ganhar -> Níveis VIP.
+   Arquivo completo e consolidado: tudo que o painel de níveis usa está aqui. */
+
+.ct-panel{margin-top:14px}
+.ct-empty{margin:4px 0 12px}
+
+.ct-warn{display:flex;align-items:flex-start;gap:8px;margin:4px 0 12px;padding:10px 12px;
+ border-radius:12px;font-size:13px;font-weight:600;line-height:1.45;
+ color:var(--vf-ink);background:color-mix(in srgb,var(--vf-gold) 20%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-gold) 55%,transparent)}
+.ct-warn svg{flex:none;margin-top:2px;color:var(--vf-gold)}
+
+.ct-list{list-style:none;margin:0 0 12px;padding:0;display:flex;flex-direction:column;gap:8px}
+
+.ct-row{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px;
+ border-radius:14px;border:1px solid var(--vf-border);background:var(--vf-surface)}
+.ct-row.is-editing{border-color:var(--vf-primary);
+ box-shadow:0 0 0 3px color-mix(in srgb,var(--vf-primary) 14%,transparent)}
+.ct-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.ct-row-main strong{font-size:15px;font-weight:800;color:var(--vf-purple-900)}
+.ct-row-acts{flex:none;display:flex;gap:6px}
+
+/* O que o nível custa, na própria linha: sem isso o lojista escolhe no escuro. */
+.ct-yield{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:1px;
+ font-size:13px;font-weight:800;color:var(--vf-ink);text-align:right}
+.ct-yield small{font-size:11px;font-weight:700;color:var(--vf-ink-soft)}
+
+.ct-mult{flex:none;min-width:52px;padding:4px 10px;border-radius:99px;text-align:center;
+ font-size:13px;font-weight:800;color:var(--vf-primary);
+ background:color-mix(in srgb,var(--vf-primary) 12%,var(--vf-surface))}
+
+.ct-form{display:flex;flex-direction:column;gap:14px;margin:4px 0 12px;padding:14px;
+ border-radius:16px;border:1px solid var(--vf-border);background:var(--vf-canvas)}
+.ct-form .vf-h3{margin:0}
+
+.ct-preview{margin:0;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;
+ font-weight:600;color:var(--vf-ink);
+ background:color-mix(in srgb,var(--vf-primary) 8%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-primary) 24%,transparent)}
+.ct-preview b{font-weight:800}
+
+.ct-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+/* Confirmação de remoção: ocupa a linha inteira, porque some com a faixa e
+   com a contagem de quem estava nela. Um toque errado não pode bastar. */
+.ct-confirm{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px;
+ margin:2px 0 0;padding:10px 12px;border-radius:12px;font-size:13px;line-height:1.5;
+ font-weight:600;color:var(--vf-ink);
+ background:color-mix(in srgb,var(--vf-gold) 16%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-gold) 55%,transparent)}
+.ct-confirm>span:first-child{flex:1 1 220px}
+.ct-confirm b{font-weight:800}
+.ct-confirm-acts{flex:none;display:flex;gap:8px}
+.ct-confirm-acts .vf-btn{min-height:44px}
+
+.ct-note{margin:8px 0 0;line-height:1.5}
+
+@media (max-width:620px){
+ .ct-row{flex-wrap:wrap}
+ .ct-row-main{flex-basis:100%}
+ .ct-yield{align-items:flex-start;text-align:left}
+ .ct-row-acts{margin-left:auto}
+}

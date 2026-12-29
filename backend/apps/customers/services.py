@@ -28,16 +28,16 @@ class IdentityConflict(ValueError):
 
 
 def normalize_email(value):
-    if not isinstance(value, str):
-        raise ValueError("E-mail inválido.")
-    value = value.strip().casefold()
+    """Contrato da cliente: ValueError. A regra vive em core.email_rules.
+
+    Esta era a versão sem checagem de caractere de controle, e é a que roda
+    no caminho de dado vindo de fora. Agora as duas usam a mesma regra.
+    """
+    from apps.core.email_rules import clean_email
     try:
-        validate_email(value)
+        return clean_email(value)
     except ValidationError as exc:
         raise ValueError("E-mail inválido.") from exc
-    if len(value) > 254:
-        raise ValueError("E-mail inválido.")
-    return value
 
 
 def normalize_phone(value):

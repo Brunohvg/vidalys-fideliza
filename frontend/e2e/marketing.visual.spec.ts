@@ -24,7 +24,10 @@ test("Catálogo de integrações permite buscar e não anuncia conexão fictíci
   await page.setViewportSize({width:390,height:860});
   await page.goto("/conhecer/integracoes");
   await expect(page.getByRole("heading",{name:"Nuvemshop"})).toBeVisible();
-  await expect(page.getByText("Em homologação",{exact:true})).toBeVisible();
+  // A vitrine fala com lojista: nenhum rótulo de estado interno de
+  // engenharia. "Em liberação" diz o mesmo sem ensinar nosso jargão.
+  await expect(page.getByText("Em liberação",{exact:true}).first()).toBeVisible();
+  await expect(page.getByText("homologação")).toHaveCount(0);
   await expect(page.getByRole("heading",{name:"Vidalys Flow"})).toBeVisible();
   await page.getByRole("searchbox",{name:"Buscar integração"}).fill("Nuvemshop");
   await expect(page.getByRole("heading",{name:"Nuvemshop"})).toBeVisible();
@@ -37,6 +40,8 @@ test("Recursos explicam o que já funciona e o que ainda está planejado",async(
   await page.goto("/conhecer/recursos");
   await expect(page.getByRole("heading",{name:"Clube com a marca da sua loja"})).toBeVisible();
   await expect(page.getByRole("heading",{name:"Pontos e descontos resgatáveis"})).toBeVisible();
-  await expect(page.getByText("Planejado",{exact:true})).toBeVisible();
+  // "Planejado" era rótulo nosso; o lojista lê "Em breve". O teste segue
+  // exigindo que o que não existe apareça marcado como não existe.
+  await expect(page.getByText("Em breve",{exact:true}).first()).toBeVisible();
   expect(await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth)).toBeLessThanOrEqual(1);
 });

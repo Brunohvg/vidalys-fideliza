@@ -9,6 +9,7 @@ from .privacy_webhooks import privacy_webhook
 from .privacy_views import PrivacyRequestsView
 from .privacy_report_views import PrivacyReportDownloadView, PrivacyReportConfirmView
 from .views import (
+    InstallClaimView,
     NuvemshopStatusView, OAuthStartView, LiveCatalogPreviewView, oauth_callback
 )
 
@@ -34,6 +35,7 @@ urlpatterns = [
     path("tenants/<uuid:tenant_id>/nuvemshop/orders/<int:order_id>/preview/",
          OrderPreviewView.as_view(), name="nuvemshop-order-preview"),
     path("oauth/nuvemshop/callback/", oauth_callback, name="nuvemshop-oauth-callback"),
+    path("nuvemshop/install/claim/", InstallClaimView.as_view(), name="nuvemshop-install-claim"),
     path("tenants/<uuid:tenant_id>/nuvemshop/orders/events/<uuid:event_id>/inspect/",
          OrderEventInspectionView.as_view(), name="nuvemshop-order-event-inspect"),
     path("webhooks/orders/<slug:kind>/", order_webhook,

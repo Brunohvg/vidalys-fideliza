@@ -1,0 +1,52 @@
+/* VIDALYS FIDELIZA — Assinatura do lojista (arquivo completo). Só tokens. */
+
+.bp{display:flex;flex-direction:column;gap:14px;padding-bottom:40px}
+
+.bp-note,.bp-warn,.bp-error,.bp-done{display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+ margin:0;padding:12px 14px;border-radius:12px;font-size:14.5px;line-height:1.55}
+.bp-note{background:var(--vf-info-soft);border:1px solid var(--vf-border);color:var(--vf-purple-950)}
+.bp-warn{background:var(--vf-reward-soft);color:var(--vf-reward-ink);
+ border:1px solid color-mix(in srgb,var(--vf-gold) 50%,transparent)}
+.bp-error{background:color-mix(in srgb,var(--vf-danger) 8%,var(--vf-surface));color:var(--vf-danger);
+ border:1px solid color-mix(in srgb,var(--vf-danger) 26%,transparent)}
+.bp-done{background:color-mix(in srgb,var(--vf-success) 9%,var(--vf-surface));color:var(--vf-success);
+ border:1px solid color-mix(in srgb,var(--vf-success) 24%,transparent)}
+
+.bp-now{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.bp-now h2{margin:0;font:800 19px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-now p{margin:2px 0 0}
+.bp-now.is-late{border-color:color-mix(in srgb,var(--vf-danger) 30%,transparent)}
+
+.bp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(248px,1fr));gap:14px}
+.bp-plan{gap:10px}
+.bp-plan.is-on{border-color:var(--vf-primary);
+ box-shadow:0 0 0 1px var(--vf-primary) inset}
+.bp-plan header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.bp-plan h3{margin:0;font:800 18px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-price{margin:0;color:var(--vf-purple-950)}
+.bp-price strong{font:800 30px/1.1 var(--vf-font-display)}
+.bp-price span{color:var(--vf-ink-soft);font-size:14px}
+.bp-cap{margin:0;color:var(--vf-ink-soft);font-size:14px}
+.bp-feats{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;
+ font-size:14px;color:var(--vf-purple-950)}
+.bp-feats li{display:flex;align-items:flex-start;gap:7px;line-height:1.45}
+.bp-feats svg{flex:none;margin-top:3px;color:var(--vf-success)}
+.bp-plan .vf-btn{margin-top:auto;width:100%;justify-content:center;min-height:46px}
+
+/* Como pagar. Cada botão carrega a diferença entre os meios na segunda linha:
+   cartão renova sozinho, Pix e boleto compram um mês. Essa frase é o motivo de
+   o botão ser alto e ter duas linhas, em vez de três pílulas iguais. */
+.bp-pay{gap:10px}
+.bp-pay-title{margin:0;font:800 17px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(196px,1fr));gap:10px}
+.bp-pay-opt{flex-direction:column;align-items:flex-start;gap:3px;
+ min-height:64px;padding:12px 14px;text-align:left;white-space:normal}
+.bp-pay-label{font:700 15.5px var(--vf-font-display);color:var(--vf-purple-950)}
+.bp-pay-note{font-size:13px;line-height:1.4;color:var(--vf-ink-soft)}
+.bp-pay-opt[aria-busy="true"] .bp-pay-note{visibility:hidden}
+
+@media(max-width:560px){
+ .bp-grid{grid-template-columns:1fr}
+ .bp-pay-grid{grid-template-columns:1fr}
+ .bp-now{flex-direction:column;align-items:flex-start}
+}

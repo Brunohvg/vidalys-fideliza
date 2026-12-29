@@ -7,6 +7,15 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from django.utils.dateparse import parse_datetime
 from apps.catalog.client import API_ROOT
 
+def access_refused(exc) -> bool:
+    """A Nuvemshop recusou o token (401/403): a loja precisa reconectar o app."""
+    return "(HTTP 401)" in str(exc) or "(HTTP 403)" in str(exc)
+
+
+REFUSED_DETAIL = ("A Nuvemshop recusou a autorização desta loja (token inválido ou revogado). "
+                  "Em Configurações → Canais de venda, conecte a Nuvemshop de novo.")
+
+
 class OrderReadError(RuntimeError):
     pass
 
@@ -19,8 +28,11 @@ class NoRedirect(HTTPRedirectHandler):
 
 FIELDS = "id,number,status,payment_status,paid_at,cancelled_at,total,total_paid_by_customer,currency,gateway,customer"
 # Uso EXCLUSIVO do adaptador servidor (inclui contato/cupom, nunca API pública).
+# shipping_cost_customer entra para separar frete de mercadoria: pontos sobre
+# frete são custo de programa sobre dinheiro que nem receita da loja é.
 INTEGRATION_FIELDS = (
     FIELDS + ",store_id,contact_email,contact_phone,contact_identification,coupon,coupon_id,discount_coupon"
+    + ",shipping_cost_customer"
 )
 # Private-only finance scope: full order lines, discounts and both freight legs.
 # Never use this fieldset in an unauthenticated preview endpoint.
@@ -70,7 +82,7 @@ def read_order(*, store_id, order_id, access_token, user_agent, opener=None,
             if exc.code in (429, 502, 503, 504) and attempt < 2:
                 pause(min(attempt + 1, 2))
                 continue
-            raise OrderReadError("Consulta indisponível") from None
+            raise OrderReadError(f"Consulta indisponível (HTTP {exc.code})") from None
         except (URLError, TimeoutError, OSError):
             if attempt < 2:
                 pause(min(attempt + 1, 2))
@@ -110,7 +122,7 @@ def read_orders_page(*, store_id, access_token, user_agent, opener=None, pause=t
             if exc.code in (429,502,503,504) and attempt<2:
                 pause(min(attempt+1,2))
                 continue
-            raise OrderReadError("Consulta de pedidos indisponível") from None
+            raise OrderReadError(f"Consulta de pedidos indisponível (HTTP {exc.code})") from None
         except (URLError,TimeoutError,OSError):
             if attempt<2:
                 pause(min(attempt+1,2))
@@ -163,7 +175,7 @@ def read_order_by_number(*, store_id, number, access_token, user_agent,
             if exc.code in (429, 502, 503, 504) and attempt < 2:
                 pause(min(attempt+1,2))
                 continue
-            raise OrderReadError("Consulta de pedidos indisponível") from None
+            raise OrderReadError(f"Consulta de pedidos indisponível (HTTP {exc.code})") from None
         except (URLError,TimeoutError,OSError):
             if attempt < 2:
                 pause(min(attempt+1,2))
@@ -182,7 +194,34 @@ def read_order_by_number(*, store_id, number, access_token, user_agent,
     )
 
 
-def summarize_order(data, *, order_id, participant_verified=False):
+def _eligible_cents(data, total_cents):
+    """Base de pontuação: o pedido sem o frete pago pelo cliente.
+
+    'total' da Nuvemshop inclui o frete. Pontuar sobre ele faz a loja pagar
+    fidelidade sobre dinheiro que apenas atravessa o caixa a caminho da
+    transportadora — e a distorção cresce quanto menor o ticket: R$ 30 de
+    mercadoria com R$ 25 de frete pagaria quase o dobro do devido.
+
+    Sem o campo (pedido antigo, retirada na loja, valor ilegível) o total vale
+    como base: é o comportamento anterior, e errar para menos aqui seria tirar
+    ponto de uma cliente que comprou.
+    """
+    raw = data.get("shipping_cost_customer")
+    if raw in (None, ""):
+        return total_cents
+    try:
+        freight = Decimal(str(raw))
+    except (InvalidOperation, TypeError, ValueError):
+        return total_cents
+    if not freight.is_finite() or freight < 0:
+        return total_cents
+    cents = int(freight * 100)
+    if freight * 100 != (freight * 100).to_integral_value() or cents > total_cents:
+        return total_cents
+    return total_cents - cents
+
+
+def summarize_order(data, *, order_id, participant_verified=False, participant_name=""):
     """Normaliza somente fatos não pessoais; nunca concede cashback."""
     if not isinstance(data, dict) or safe_id(data.get("id")) != str(order_id):
         raise OrderReadError("Pedido divergente")
@@ -220,7 +259,8 @@ def summarize_order(data, *, order_id, participant_verified=False):
     paid_at = parse_datetime(raw_date) if isinstance(raw_date, str) else None
     if paid_at is not None and paid_at.tzinfo is None:
         paid_at = None
-    if status == "cancelled" or data.get("cancelled_at"):
+    # Pagamento anulado (voided) é pedido cancelado para o lojista, mesmo com status "open".
+    if status == "cancelled" or data.get("cancelled_at") or payment == "voided":
         state = "blocked_cancelled"
     elif payment == "chargeback":
         state = "blocked_chargeback"
@@ -249,6 +289,7 @@ def summarize_order(data, *, order_id, participant_verified=False):
         "order_status": status, "payment_status": payment,
         "paid_at": paid_at.isoformat() if paid_at else None,
         "reported_total_cents": int(amount * 100), "currency": currency.upper(),
+        "eligible_amount_cents": _eligible_cents(data, int(amount * 100)),
         "reported_customer_paid_cents": reported_paid_cents,
         "reported_payment_differs_from_total": (
             None if reported_paid_cents is None
@@ -256,6 +297,9 @@ def summarize_order(data, *, order_id, participant_verified=False):
         ),
         "reported_paid_amount_is_not_psp_proof": True,
         "participant_verified": bool(participant_verified),
+        # Sem o nome, o painel mostra "cliente do clube" num pedido cuja
+        # compradora o sistema conhece bem o bastante para creditar pontos.
+        "participant_name": str(participant_name or "")[:140],
         "review_status": state, "credit_eligible": False,
         "cashback_created": False, "writes_performed": 0,
         "note": "Pagamento reportado ainda exige conciliação, reversões e auditoria.",

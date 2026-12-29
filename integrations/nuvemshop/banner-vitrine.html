@@ -1,0 +1,32 @@
+<!-- VIDALYS FIDELIZA — Convite do clube na vitrine.
+     Cole este bloco uma vez no tema da Nuvemshop (Loja → Layout → Editar HTML),
+     de preferência logo antes de </body>. Depois de colar, você nunca mais mexe
+     aqui: tudo é configurado no painel, em Meu clube → Vitrine.
+
+     SEM BUILD. Sem NubeSDK, sem permissão de Scripts, sem dependência nenhuma.
+
+     COMO SE COMPORTA
+     - Nasce desligado. Só aparece depois que você liga no painel.
+     - Barra ou card, você escolhe. No celular o card vira folha no rodapé e
+       NUNCA cobre a tela: interstitial intrusivo no mobile é penalizado pelo
+       Google, e a penalidade bate no site inteiro da loja, não só no clube.
+     - Respeita quem fechou: não reaparece pelos dias que você definir.
+     - No carrinho pode mostrar quanto AQUELA compra renderia, em vez de uma
+       promessa genérica. O número sai da mesma conta que credita de verdade.
+     - Não mostra saldo e não pede e-mail. Na vitrine ninguém prova quem é.
+     - Se a API cair, nada aparece. Sua loja nunca quebra por causa disto.
+
+     ANTES DE COLAR, troque os dois valores abaixo. -->
+
+<div id="vf-clube"
+     data-api="https://fideliza-homolog.optarys.com.br"
+     data-store="2686287"></div>
+<script src="https://fideliza-homolog.optarys.com.br/static/clube-vitrine.js" defer></script>
+
+<!-- O código em si mora em backend/apps/sales/static/clube-vitrine.js e é servido
+     pela API. Fica DENTRO do app porque só o que está em apps/<app>/static/ é
+     recolhido pelo collectstatic; em backend/static/ ele dava 404 em produção.
+     Assim o lojista cola duas linhas e nunca mais volta no tema: correção de bug
+     e mudança de comportamento chegam sozinhas, sem ele reeditar nada.
+     A tela Meu clube → Vitrine mostra estas duas linhas já preenchidas com o
+     endereço e o id da loja dele, com botão de copiar. -->

@@ -1,0 +1,27 @@
+/* VIDALYS FIDELIZA — Fim da instalação pela loja de aplicativos (arquivo completo).
+   Página de uma coisa só: assumir a loja recém-conectada. Só tokens. */
+
+.inst{min-height:100dvh;display:grid;place-items:center;padding:24px 16px;background:var(--vf-canvas)}
+.inst-card{width:100%;max-width:480px;display:flex;flex-direction:column;gap:14px;padding:28px;text-align:left}
+.inst-card>p{margin:0;color:var(--vf-ink-soft);font-size:15px;line-height:1.6}
+.inst-card .vf-h1{margin:0;font-size:26px}
+.inst-ico{width:48px;height:48px;border-radius:15px;display:grid;place-items:center;
+ background:var(--vf-info-soft);color:var(--vf-primary)}
+.inst-ico.is-ok{background:color-mix(in srgb,var(--vf-success) 12%,var(--vf-surface));color:var(--vf-success)}
+.inst-ico.is-warn{background:var(--vf-reward-soft);color:var(--vf-reward-ink)}
+.inst-field{display:flex;flex-direction:column;gap:6px;font:700 13.5px var(--vf-font);color:var(--vf-purple-900)}
+.inst-field input{min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--vf-border);
+ background:var(--vf-surface);font:500 15px var(--vf-font);color:var(--vf-purple-950)}
+.inst-field input:focus{outline:3px solid var(--vf-lavender);border-color:var(--vf-primary)}
+.inst-actions{display:flex;flex-wrap:wrap;gap:10px}
+.inst-actions .vf-btn{flex:1 1 auto;justify-content:center;min-height:48px}
+.inst-card a.vf-btn{text-decoration:none;justify-content:center;min-height:48px}
+
+.inst-banner{display:flex;gap:12px;align-items:flex-start;max-width:560px;margin:24px auto 0;padding:16px 18px}
+.inst-banner>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.inst-banner .inst-ico{width:38px;height:38px;border-radius:12px;flex:none}
+
+@media(max-width:420px){
+ .inst-card{padding:22px 18px}
+ .inst-actions .vf-btn{flex:1 1 100%}
+}

@@ -1,4 +1,5 @@
 """OAuth restrito e leitura de amostra: não cria nem altera produtos ou créditos."""
+import logging
 import secrets
 from django.conf import settings
 from .scopes import has_product_access, has_customer_access, has_order_access
@@ -23,10 +24,14 @@ from apps.catalog.reconciliation import InvalidSnapshot, normalize_products, rec
 from apps.costs.models import CostItem
 from apps.tenants.models import Tenant, TenantMembership
 from .models import NuvemshopInstallation, OAuthAttempt
+from .order_readonly import REFUSED_DETAIL
+from .app_install import ClaimError, claim_install, install_from_app_store
 from .provider import OAuthExchangeError, exchange_code
 from .security import (AUTHORIZE_HOST, OAuthConfigurationError, config,
                        decrypt_token, digest, encrypt_token)
 
+
+logger = logging.getLogger(__name__)
 
 def member_for(user, tenant_id):
     return get_object_or_404(
@@ -139,8 +144,12 @@ class NuvemshopStatusView(APIView):
             },
             "store_id":installed.store_id if installed else None,
             "scope":installed.scope if installed else None,
-            "mode":"read_products_only",
-            "ready_for_write":False,
+            # Eram constantes da fase só-leitura e nenhuma tela as consome;
+            # ficaram afirmando que a loja é somente leitura enquanto o app
+            # cria cupom de verdade, com write_coupons. O valor passa a dizer
+            # o que o escopo concedido permite.
+            "mode":"read_write_coupons" if (installed and "write_coupons" in (installed.scope or "")) else "read_only",
+            "ready_for_write":bool(installed and "write_coupons" in (installed.scope or "")),
         })
         response["Cache-Control"]="no-store"
         return response
@@ -191,14 +200,47 @@ class OAuthStartView(APIView):
         return response
 
 
+def _queue_webhooks(tenant_id):
+    try:
+        from .tasks import ensure_order_webhooks
+        ensure_order_webhooks.delay(str(tenant_id))
+    except Exception:
+        logger.warning("nuvemshop order_webhooks enqueue_failed tenant=%s", tenant_id)
+
+
+def _install_result(status, token=None):
+    """Instalação pela loja de aplicativos: o navegador vai para a tela de posse."""
+    response = HttpResponse(status=303)
+    if status == "claim":
+        response["Location"] = "/instalar?reivindicacao=" + quote(token, safe="")
+    else:
+        response["Location"] = "/instalar?resultado=" + status
+    response["Referrer-Policy"] = "no-referrer"
+    response["Cache-Control"] = "no-store, max-age=0"
+    response["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
 @never_cache
 @require_GET
 def oauth_callback(request):
     # O redirecionamento da Nuvemshop é GET; state fornece proteção CSRF própria.
-    if not request.user.is_authenticated or not request.is_secure():
-        return _safe_result("failed")
     state = request.GET.get("state", "")
     code = request.GET.get("code", "")
+    if not state:
+        # Veio da loja de aplicativos: só `code`, sem state e sem ninguém logado.
+        # A loja nasce em rascunho e espera dono; nada é concedido aqui.
+        if not request.is_secure() or not (6 <= len(code) <= 1024):
+            return _install_result("failed")
+        try:
+            if request.get_host() != urlsplit(config().callback_url).netloc:
+                return _install_result("failed")
+        except OAuthConfigurationError:
+            return _install_result("failed")
+        status, token = install_from_app_store(code)
+        return _install_result(status, token)
+    if not request.user.is_authenticated or not request.is_secure():
+        return _safe_result("failed")
     if not (16 <= len(state) <= 200 and 6 <= len(code) <= 1024):
         return _safe_result("failed")
     try:
@@ -262,9 +304,42 @@ def oauth_callback(request):
                 tenant.platform = "nuvemshop"
                 tenant.external_store_id = received["store_id"]
                 tenant.save(update_fields=["platform", "external_store_id", "updated_at"])
+            # Sem os avisos de pedido a loja nunca informa pago/cancelado: cadastra o que faltar,
+            # no worker isolado, depois de gravar a instalação. Falha aqui não desfaz a conexão.
+            if getattr(settings, "FIDELIZA_NUVEMSHOP_ORDER_WEBHOOKS_ENABLED", False):
+                transaction.on_commit(lambda: _queue_webhooks(tenant.pk))
         return _safe_result("connected", attempt.tenant_id)
-    except (OAuthExchangeError, OAuthConfigurationError, IntegrityError, Tenant.DoesNotExist):
+    except OAuthExchangeError as exc:
+        logger.warning("nuvemshop oauth exchange refused tenant=%s reason=%s", attempt.tenant_id, exc)
+        # O app pediu permissões de escrita: a Nuvemshop já trocou o token, mas
+        # o sistema não guarda credencial com mais poder do que o aprovado.
+        return _safe_result("scopes" if "Permissões" in str(exc) else "failed")
+    except (OAuthConfigurationError, IntegrityError, Tenant.DoesNotExist):
         return _safe_result("failed")
+
+
+class InstallClaimView(APIView):
+    """Quem acabou de instalar pela loja de aplicativos assume a loja.
+
+    Exige sessão: o vínculo nasce da pessoa autenticada agora, não do `code`.
+    O link é de uso único e vence em uma hora.
+    """
+    permission_classes = [IsAuthenticated]
+    http_method_names = ["post", "options"]
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {"token", "store_name"}:
+            return Response({"detail": "Dados da instalação inválidos."}, status=400)
+        try:
+            tenant = claim_install(token=data.get("token"), user=request.user,
+                                   store_name=data.get("store_name"))
+        except ClaimError as exc:
+            return Response({"detail": str(exc)}, status=409)
+        return Response({
+            "tenant_id": str(tenant.pk), "store_slug": tenant.slug,
+            "store_name": tenant.name, "store_id": tenant.external_store_id,
+        }, status=201)
 
 
 class LiveCatalogPreviewView(APIView):
@@ -331,7 +406,10 @@ class LiveCatalogPreviewView(APIView):
             return response
         except OAuthConfigurationError:
             return Response({"detail": "Chave de token indisponível."}, status=503)
-        except CatalogReadError:
+        except CatalogReadError as exc:
+            logger.warning("nuvemshop catalog preview failed tenant=%s reason=%s", tenant_id, exc)
+            if "(HTTP 401)" in str(exc) or "(HTTP 403)" in str(exc):
+                return Response({"detail": REFUSED_DETAIL, "reconnect_required": True}, status=409)
             return Response({"detail": "Falha na leitura da Nuvemshop; tente novamente."}, status=502)
         except InvalidSnapshot:
             return Response({"detail": "Página incompatível com a amostra limitada; revise os dados."}, status=422)

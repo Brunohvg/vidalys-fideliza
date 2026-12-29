@@ -16,7 +16,18 @@ from .order_readonly import safe_id
 
 
 class CouponRemoteError(RuntimeError):
-    pass
+    """Falha ao falar com a Nuvemshop sobre um cupom.
+
+    Carrega o código HTTP quando houve um, e só ele. Sem o código, 401 por
+    escopo faltando e timeout de rede ficam idênticos no log, e o lojista
+    passa dias com cupons presos em "confirmando" sem ninguém saber por quê.
+    Corpo da resposta e token nunca entram aqui: o código basta para
+    diagnosticar e não carrega dado de ninguém.
+    """
+
+    def __init__(self, message, status=None):
+        super().__init__(message)
+        self.status = status
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -45,30 +56,56 @@ def _transport(*, store_id, token, agent, method, path, payload=None, opener=Non
                 raise CouponRemoteError("Resposta do cupom excede limite")
             status = response.status
             if status not in (200, 201):
-                raise CouponRemoteError("HTTP inesperado ao consultar cupom")
+                raise CouponRemoteError("HTTP inesperado ao consultar cupom", status=status)
             return json.loads(result, parse_float=str)
-    except (HTTPError, URLError, TimeoutError, OSError):
+    except HTTPError as error:
+        raise CouponRemoteError("Resultado de operação Nuvemshop requer conferência",
+                                status=getattr(error, "code", None)) from None
+    except (URLError, TimeoutError, OSError):
         raise CouponRemoteError("Resultado de operação Nuvemshop requer conferência") from None
     except (ValueError, UnicodeError):
         raise CouponRemoteError("Resposta de cupom inválida") from None
 
 
-def coupon_payload(*, code, discount_cents, min_order_cents, expires_at):
-    if not isinstance(code, str) or not re.fullmatch(r"[A-Z0-9]{20,50}", code):
+# Dois formatos de código convivem, e os dois são nossos: o voucher do loyalty
+# gera 20 a 50 caracteres sem separador, o cupom do site gera PREFIXO-XXXXXXXX.
+# Aceitar os dois aqui é o que permite UM construtor só; estreitar para um
+# deles quebraria o outro em produção, em silêncio.
+CODE_PATTERN = re.compile(r"[A-Z0-9]{3,50}(-[A-Z0-9]{3,50})?")
+
+
+def coupon_payload(*, code, discount_cents, min_order_cents, expires_at,
+                   combines_with_other_discounts=False):
+    """O corpo que vai para POST /coupons da Nuvemshop. Construtor ÚNICO.
+
+    Existiam dois - este e um gêmeo em apps.sales.online - e o gêmeo, que era
+    o que rodava em produção, usava django.utils.timezone.utc, removido no
+    Django 5.0. O resgate pelo site nunca funcionou, e os testes não viram
+    porque cobriam este aqui, que não roda. Duplicata de corpo de requisição
+    externa é exatamente isso: o teste guarda uma porta e o bug entra pela
+    outra.
+
+    As duas diferenças reais entre os gêmeos viraram parâmetro:
+    o formato do código (ver CODE_PATTERN) e combinar com outras promoções,
+    que no site é escolha do lojista e no voucher é sempre não.
+    """
+    if not isinstance(code, str) or not CODE_PATTERN.fullmatch(code):
         raise CouponRemoteError("Código externo inválido")
     if (type(discount_cents) is not int or not 0 < discount_cents <= 100_000_000
             or type(min_order_cents) is not int or min_order_cents < discount_cents):
         raise CouponRemoteError("Valores da recompensa inválidos")
     if not expires_at or expires_at.tzinfo is None:
         raise CouponRemoteError("Expiração do voucher obrigatória")
-    # API 2025-03 recebe end_date YYYY-MM-DD + end_time HH:MM,
-    # nunca ISO-8601 completo. Sem `tz=store` o provedor usa UTC.
+    # API 2025-03 recebe end_date YYYY-MM-DD + end_time HH:MM, nunca ISO-8601
+    # completo. Sem `tz=store` o provedor usa UTC. E este `timezone` vem de
+    # datetime, não do Django: o do Django perdeu .utc no 5.0.
     until = expires_at.astimezone(timezone.utc)
     return {
         "code": code, "type": "absolute",
         "value": f"{Decimal(discount_cents)/100:.2f}",
         "max_uses": 1, "min_price": f"{Decimal(min_order_cents)/100:.2f}",
-        "includes_shipping": False, "combines_with_other_discounts": False,
+        "includes_shipping": False,
+        "combines_with_other_discounts": bool(combines_with_other_discounts),
         "end_date": until.strftime("%Y-%m-%d"),
         "end_time": until.strftime("%H:%M"),
     }

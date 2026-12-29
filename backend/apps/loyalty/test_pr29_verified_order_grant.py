@@ -12,14 +12,14 @@ from apps.customers.services import attach_verified_contact
 from apps.participants.models import ProgramParticipant
 from apps.loyalty.models import (
     FinancialEvidence, VerifiedPaymentProof, VerifiedPspFeeReceipt,
-    LoyaltyRule, LoyaltyTier, LoyaltyGrant,
+    LoyaltyRule, LoyaltyGrant,
 )
 from apps.loyalty.payment_proof import apply_verified_capture, PaymentProofBlocked
 from apps.loyalty.services import release_grant
 from apps.nuvemshop.models import NuvemshopInstallation
 from apps.points.services import wallet_balances
 from apps.points.models import PointWallet
-from apps.sales.models import SaleRecord
+from apps.sales.models import ClubTier, SaleRecord
 from apps.tenants.models import Tenant
 from apps.wallets.models import CashbackEvent
 
@@ -87,9 +87,9 @@ class VerifiedOrderGrantTests(TestCase):
             cashback_bps=500,hold_days=0,validity_days=30,
             budget_cents=100000,minimum_margin_bps=1000,
         )
-        LoyaltyTier.objects.create(
-            rule=rule,name="Iniciante",minimum_spend_cents=0,
-            multiplier_bps=10000,
+        ClubTier.objects.create(
+            tenant=self.tenant,name="Iniciante",minimum_spend_cents=0,
+            multiplier_bps=10000,updated_by=self.user,
         )
         self.one=CostItem.objects.create(
             tenant=self.tenant,reference="one",name="One",

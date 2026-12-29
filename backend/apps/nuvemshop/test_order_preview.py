@@ -279,12 +279,28 @@ class OrderPreviewApiTests(TestCase):
         self.assertEqual(reader.call_args.kwargs["store_id"],54321)
         self.assertNotIn("secret@example.invalid",response.content.decode())
         with patch("apps.nuvemshop.recent_order_views.config",return_value=self.cfg):
-            self.assertEqual(self.client.get(url,secure=True).status_code,429)
+            again=self.client.get(url,secure=True)
+        # Dentro de 20 s não consulta a loja de novo: devolve a última lista.
+        self.assertEqual(again.status_code,200)
+        self.assertTrue(again.json()["cached"])
+        self.assertEqual(reader.call_count,1)
         self.client.force_login(self.analyst)
         self.assertEqual(self.client.get(url,secure=True).status_code,403)
         self.client.force_login(self.foreign)
         self.assertEqual(self.client.get(url,secure=True).status_code,404)
         self.assertFalse(CashbackEvent.objects.exists())
+
+    def test_refused_token_asks_to_reconnect_instead_of_generic_error(self):
+        from .order_readonly import OrderReadError
+        url=reverse("nuvemshop-recent-orders-preview",kwargs={"tenant_id":self.tenant.id})
+        with (patch("apps.nuvemshop.recent_order_views.config",return_value=self.cfg),
+              patch("apps.nuvemshop.recent_order_views.decrypt_token",return_value="synthetic-token-123456"),
+              patch("apps.nuvemshop.recent_order_views.read_orders_page",
+                    side_effect=OrderReadError("Consulta de pedidos indisponível (HTTP 401)"))):
+            response=self.client.get(url,secure=True)
+        self.assertEqual(response.status_code,409)
+        self.assertTrue(response.json()["reconnect_required"])
+        self.assertNotIn("synthetic-token",response.content.decode())
 
     def test_recent_orders_require_scopes_and_readonly_feature(self):
         url=reverse("nuvemshop-recent-orders-preview",kwargs={"tenant_id":self.tenant.id})
@@ -320,3 +336,46 @@ class OrderPreviewApiTests(TestCase):
             result = self.client.get(self.url(), secure=True)
         self.assertEqual(result.status_code, 200)
         self.assertEqual(result.json()["review_status"], "customer_not_verified")
+
+
+class EligibleAmountTests(SimpleTestCase):
+    """Base de pontuação do pedido do site: mercadoria, não frete.
+
+    Descoberto num pedido real: R$ 252,00 de mercadoria + R$ 13,98 de frete
+    creditaram 531 pontos a 2% (2% de 265,98) em vez de 504 (2% de 252,00).
+    A loja pagava fidelidade sobre dinheiro que só atravessa o caixa a
+    caminho da transportadora.
+    """
+
+    def test_freight_comes_out_of_the_points_base(self):
+        summary = summarize_order(
+            order(total="265.98", shipping_cost_customer="13.98"), order_id=87412,
+        )
+        self.assertEqual(summary["reported_total_cents"], 26598)   # conciliação usa o total
+        self.assertEqual(summary["eligible_amount_cents"], 25200)  # pontos, só a mercadoria
+
+    def test_low_ticket_with_heavy_freight(self):
+        """Onde a distorção doía mais: o frete quase dobrava a base."""
+        summary = summarize_order(
+            order(total="55.00", shipping_cost_customer="25.00"), order_id=87412,
+        )
+        self.assertEqual(summary["eligible_amount_cents"], 3000)
+
+    def test_without_freight_the_total_is_the_base(self):
+        """Retirada na loja, pedido antigo ou campo ilegível: nada muda."""
+        for extra in ({}, {"shipping_cost_customer": None},
+                      {"shipping_cost_customer": ""},
+                      {"shipping_cost_customer": "abc"},
+                      {"shipping_cost_customer": "-5.00"},
+                      {"shipping_cost_customer": "999.00"}):   # maior que o total
+            with self.subTest(extra=extra):
+                summary = summarize_order(order(total="120.90", **extra), order_id=87412)
+                self.assertEqual(summary["eligible_amount_cents"], 12090)
+
+    def test_buyer_name_reaches_the_panel_only_when_verified(self):
+        """Sem o nome, o painel dizia "cliente do clube" num pedido que creditou."""
+        with_name = summarize_order(order(), order_id=87412,
+                                    participant_verified=True, participant_name="Joana Teste")
+        self.assertEqual(with_name["participant_name"], "Joana Teste")
+        anonymous = summarize_order(order(), order_id=87412)
+        self.assertEqual(anonymous["participant_name"], "")

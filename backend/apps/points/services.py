@@ -19,7 +19,9 @@ MAX_CENTS = 100_000_000
 SOURCE_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,79}$")
 KEY_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:/-]{2,179}$")
 HASH_PATTERN = re.compile(r"^[0-9a-f]{64}$")
-CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow"}
+# "campaign" e "referral" são bônus sem compra própria por trás; os demais
+# vêm de uma venda. Ver a constraint point_lot_amount_matches_origin.
+CHANNELS = {"nuvemshop", "counter", "whatsapp", "vidalys_flow", "campaign", "referral"}
 MOVEMENTS = {
     PointEvent.Kind.ACCRUE: {"pending": +1},
     PointEvent.Kind.RELEASE: {"pending": -1, "available": +1},
@@ -33,13 +35,36 @@ MOVEMENTS = {
 }
 
 
-def _enabled():
-    if not getattr(settings, "FIDELIZA_POINTS_WRITES_ENABLED", False):
-        raise PermissionError("Pontos bloqueados: motor de pagamentos ainda não homologado.")
+# Movimentos que só baixam ou devolvem saldo já emitido: nunca criam exposição nova.
+SETTLEMENT_KINDS = frozenset({
+    PointEvent.Kind.REDEEM, PointEvent.Kind.CANCEL_RESERVE, PointEvent.Kind.REVERSE_PENDING,
+    PointEvent.Kind.REVERSE_AVAILABLE, PointEvent.Kind.EXPIRE_PENDING, PointEvent.Kind.EXPIRE_AVAILABLE,
+    "restore",   # devolver crédito usado num pedido que foi cancelado: dívida com a cliente, não crédito novo
+})
+
+
+def _enabled(tenant_id=None, kind=None):
+    """Loja com clube (CounterPilot): decide SEMPRE a política central (apps/sales/policy.py),
+    mesmo com a flag global ligada. Sem clube: só a flag global do motor antigo."""
+    from apps.sales.policy import has_club, ledger_write_allowed
+    if tenant_id is not None and has_club(tenant_id):
+        if ledger_write_allowed(tenant_id, settles=kind in SETTLEMENT_KINDS):
+            return
+        raise PermissionError("Clube pausado ou fora dos requisitos desta loja.")
+    if getattr(settings, "FIDELIZA_POINTS_WRITES_ENABLED", False):
+        return
+    raise PermissionError("Pontos bloqueados: motor de pagamentos ainda não homologado.")
 
 
 def _number(value, maximum):
     return type(value) is int and 0 < value <= maximum
+
+
+def _amount(value):
+    """Valor da compra que originou o crédito. Zero é válido e honesto: o
+    bônus de campanha não tem compra por trás, e inventar R$ 0,01 aqui
+    sujaria o ledger com uma venda que não existiu."""
+    return type(value) is int and 0 <= value <= MAX_CENTS
 
 
 def _reference(value, pattern):
@@ -56,6 +81,36 @@ def lot_balances(lot):
                 .values("bucket").annotate(total=Sum("delta"))):
         result[row["bucket"]] = row["total"]
     return result
+
+
+def balances_by_lot(lots):
+    """Saldo dos três baldes de VÁRIOS lotes numa query só.
+
+    `lot_balances` faz uma consulta por lote, o que é certo para um lote e
+    ruinoso para muitos: o relatório do lojista percorre todos os lotes vivos
+    da loja, e a carteira de uma cliente antiga tem um lote por compra. Com
+    cinco mil clientes isso vira dezenas de milhares de consultas numa tela só.
+
+    Devolve {lot_id: {"pending": n, "available": n, "reserved": n}}, com zero
+    nos baldes que não têm lançamento. Aceita queryset, lista de lotes ou
+    lista de ids - e a chave do resultado é sempre o id, venha o que vier:
+    quem chama lê por `lot.pk`, e uma chave que fosse o objeto não casaria
+    com o id que a consulta devolve.
+    """
+    if hasattr(lots, "values_list"):
+        ids = list(lots.values_list("pk", flat=True))
+    else:
+        ids = [getattr(lot, "pk", lot) for lot in lots]
+    out = {lot_id: {"pending": 0, "available": 0, "reserved": 0} for lot_id in ids}
+    if not ids:
+        return out
+    rows = (PointEntry.objects
+            .filter(event__lot_id__in=ids)
+            .values("event__lot_id", "bucket")
+            .annotate(total=Sum("delta")))
+    for row in rows:
+        out[row["event__lot_id"]][row["bucket"]] = row["total"]
+    return out
 
 
 def wallet_balances(wallet):
@@ -100,16 +155,16 @@ def _post(lot, kind, amount, key, *, external_receipt=""):
 @transaction.atomic
 def create_pending_lot(*, participant, channel, source_reference,
                        eligible_amount_cents, points, rule_version,
-                       paid_at, unlock_at, expires_at, verification_digest):
+                       paid_at, unlock_at, expires_at, verification_digest, restore=False):
     """Domínio interno; digest fornecido não é prova independente de pagamento."""
-    _enabled()
+    _enabled(getattr(participant, "tenant_id", None), "restore" if restore else None)
     if (not isinstance(participant, ProgramParticipant)
             or participant.pk is None
             or participant.status != ProgramParticipant.Status.ACTIVE):
         raise ValueError("Participante ativo obrigatório.")
     if (channel not in CHANNELS or
             not _reference(source_reference,SOURCE_PATTERN) or
-            not _number(eligible_amount_cents, MAX_CENTS) or
+            not _amount(eligible_amount_cents) or
             not _number(points, MAX_POINTS) or
             not isinstance(rule_version, str) or
             not 1 <= len(rule_version) <= 40 or
@@ -162,10 +217,10 @@ def create_pending_lot(*, participant, channel, source_reference,
 @transaction.atomic
 def transition_points(*, lot_id, kind, amount, idempotency_key, external_receipt=""):
     """Transição interna transacional; somente futuro adaptador autorizado."""
-    _enabled()
     lot = PointLot.objects.select_for_update().select_related(
         "wallet__participant","tenant",
     ).get(pk=lot_id)
+    _enabled(lot.tenant_id, kind)
     # Bloquear leitura/escrita entre tenants depende do adaptador; esta função
     # NÃO deve ser exposta como endpoint do usuário final.
     now = timezone.now()

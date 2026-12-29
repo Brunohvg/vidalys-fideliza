@@ -35,6 +35,8 @@ INSTALLED_APPS = [
     "apps.wallets.apps.WalletsConfig",
     "apps.sales.apps.SalesConfig",
     "apps.points.apps.PointsConfig",
+    "apps.billing.apps.BillingConfig",
+    "apps.operator.apps.OperatorConfig",
     "apps.channels.apps.ChannelsConfig",
     "apps.loyalty.apps.LoyaltyConfig",
 ]
@@ -125,6 +127,10 @@ CELERY_TASK_IGNORE_RESULT = True
 # Worker único na homologação: não reservar quatro tarefas adiantadas.
 # Ajuda a manter a fila responsiva se houver processamento mais demorado.
 CELERY_WORKER_PREFETCH_MULTIPLIER = 1
+# Agendamentos do Celery Beat no horario de Brasilia (dados continuam em UTC).
+# tzdata ja e dependencia obrigatoria no uv.lock.
+CELERY_TIMEZONE = "America/Sao_Paulo"
+CELERY_ENABLE_UTC = True
 
 
 # Limitação de tentativas de login compartilhada entre workers em homologação/produção.
@@ -141,17 +147,24 @@ if REDIS_URL:
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 7
 SESSION_SAVE_EVERY_REQUEST = False
 
-# Bloqueado: pontos só podem ser movimentados em testes de domínio isolados.
-# Sem variável de ambiente pública para evitar ativação operacional acidental.
+# Estas duas NÃO são o interruptor do clube, apesar do que o nome sugere.
+# Quem decide para uma loja com clube é a política central em
+# apps/sales/policy.py: points.services._enabled() consulta has_club() antes
+# e só cai aqui para loja SEM CounterPilot, que é o motor antigo.
+#
+# Ou seja: estar em False não impede o clube de creditar, e ligá-las não
+# libera nada para quem tem clube. O comentário anterior dizia "pontos só
+# podem ser movimentados em testes isolados", o que levou pelo menos um
+# leitor (eu) a concluir que a loja de teste não deveria estar pontuando -
+# enquanto pontuava normalmente.
 FIDELIZA_POINTS_WRITES_ENABLED = False
-
-# Bloqueado: concessões e resgates dependem de autorização e eventos verificados.
 FIDELIZA_LEDGER_WRITES_ENABLED = False
 
 # PR20: SEM adaptador PSP autorizado, execução financeira somente sob
 # override_settings em testes de domínio (não há env que ligue isso).
 FIDELIZA_LOYALTY_FINANCIAL_EXECUTION_ENABLED = False
 FIDELIZA_TRUSTED_PAYMENT_ADAPTERS = frozenset()
+FIDELIZA_ENVIRONMENT = os.getenv("FIDELIZA_ENVIRONMENT", "unconfigured")
 # PR26: recording a PSP/cash attestation also remains OFF in real runtime.
 # Only isolated tests may override this explicit hardcoded gate.
 FIDELIZA_PAYMENT_PROOF_RECORDING_ENABLED = False
@@ -191,6 +204,30 @@ CELERY_BEAT_SCHEDULE = {
         "task": "loyalty.reconcile_verified_refunds",
         "schedule": crontab(minute="*/30"),
     },
+    # Piloto de balcão: libera carências vencidas e avisa saldo liberado/vencendo.
+    # No-op para lojas fora do piloto (homologação + lista + ativado pelo dono).
+    "sales-pilot-wallet-scan-hourly": {
+        "task": "sales.pilot_wallet_scan",
+        "schedule": crontab(minute=20),
+    },
+    # Vencimento dos pontos: escreve no ledger o que a validade já tirava do saldo.
+    # De madrugada, fora de qualquer pico, e idempotente - repetir não baixa duas vezes.
+    "points-expire-due-lots-daily": {
+        "task": "points.expire_due_lots",
+        "schedule": crontab(hour=4, minute=40),
+    },
+    # Resumo mensal do lojista: o que o clube devolveu nos últimos 30 dias.
+    # Dia 1, fora do pico; a própria tarefa não repete no mesmo mês.
+    "sales-club-monthly-summary": {
+        "task": "sales.club_monthly_summary",
+        "schedule": crontab(day_of_month=1, hour=12, minute=37),
+    },
+    # Cupons do clube no site: roda no worker Nuvemshop (token OAuth), depois da liberação.
+    "sales-online-coupon-refresh-hourly": {
+        "task": "sales.online_coupon_refresh",
+        "schedule": crontab(minute=15),
+        "options": {"queue": "nuvemshop"},
+    },
     # PR26: must run on dedicated Nuvemshop OAuth worker, never generic SMTP.
     # Without Celery Beat deployment this schedule is inert.
     "nuvemshop-revoke-expired-hourly": {
@@ -201,7 +238,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 # Registro público desativado até a homologação do fluxo de dados pessoais.
-FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", False)
+# Freio de emergência do provedor, não interruptor de produto: ligado por padrão.
+# Quem decide se a adesão abre é cada loja (apps/participants/signup_gate.py).
+FIDELIZA_PUBLIC_SIGNUP_ENABLED = env_bool("FIDELIZA_PUBLIC_SIGNUP_ENABLED", True)
 
 # Programa independente: ativar somente após homologar adesão manual e duplicidades.
 FIDELIZA_STANDALONE_MEMBERSHIP_ENABLED = env_bool(
@@ -246,7 +285,8 @@ FIDELIZA_AUTO_CUSTOMER_LINK_ENABLED = env_bool(
 
 # Contrato SMTP compatível com Mérito/QueroLink, isolado por aplicação no Coolify.
 # Desabilitado até que remetente Vidalys e credenciais sejam validados.
-FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", False)
+# Sem e-mail a cliente não recebe o código e não entra no clube: ligado por padrão.
+FIDELIZA_EMAIL_DELIVERY_ENABLED = env_bool("FIDELIZA_EMAIL_DELIVERY_ENABLED", True)
 FIDELIZA_PUBLIC_BASE_URL = os.getenv("FIDELIZA_PUBLIC_BASE_URL", "").strip()
 EMAIL_BACKEND = os.getenv("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.getenv("EMAIL_HOST", "")
@@ -263,3 +303,10 @@ SERVER_EMAIL = os.getenv("SERVER_EMAIL", DEFAULT_FROM_EMAIL).strip()
 # Cadastro publico de LOJISTAS; independente da adesao dos clientes dos programas.
 # OFF ate SMTP do worker validado, politica de privacidade e homologacao do fluxo.
 FIDELIZA_MERCHANT_SIGNUP_ENABLED = env_bool("FIDELIZA_MERCHANT_SIGNUP_ENABLED", False)
+
+# Assinatura por cartão (Mercado Pago). Credencial da PLATAFORMA, nunca do
+# lojista. Vazio = a tela de assinatura só oferece Pix conferido à mão.
+FIDELIZA_MERCADOPAGO_ACCESS_TOKEN = os.environ.get("FIDELIZA_MERCADOPAGO_ACCESS_TOKEN", "")
+FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET = os.environ.get("FIDELIZA_MERCADOPAGO_WEBHOOK_SECRET", "")
+# Base https usada nos back_url do checkout.
+FIDELIZA_SITE_URL = os.environ.get("FIDELIZA_SITE_URL", "")

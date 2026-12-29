@@ -1,0 +1,106 @@
+/* VIDALYS FIDELIZA — Painel do operador da plataforma (arquivo completo).
+   Fila de pendências, não relatório. Só tokens da marca; nada de cor crua.
+   Toque mínimo de 44px em tudo que clica, inclusive nos filtros. */
+
+.op{display:flex;flex-direction:column;gap:18px;padding:24px 20px 56px;max-width:1120px;margin:0 auto}
+
+.op-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px}
+.op-head>div{display:flex;flex-direction:column;gap:4px;min-width:0}
+.op-head p{margin:0;color:var(--vf-ink-soft);font-size:14.5px}
+
+.op-filter{display:flex;flex-wrap:wrap;gap:8px}
+.op-filter .vf-chip{min-height:44px;padding:0 16px}
+
+.op-list{display:flex;flex-direction:column;gap:14px}
+
+.op-store h2{margin:0;font:800 19px var(--vf-font-display);color:var(--vf-purple-950);
+ overflow-wrap:anywhere}
+.op-slug{margin:0;color:var(--vf-ink-soft);font-size:13px;overflow-wrap:anywhere}
+.op-chips{display:flex;flex-wrap:wrap;gap:8px}
+
+.op-pend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.op-pend-item{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;
+ background:var(--vf-info-soft);border:1px solid var(--vf-border);font-size:14.5px;line-height:1.5;
+ color:var(--vf-purple-950)}
+.op-pend-item.is-alto{background:color-mix(in srgb,var(--vf-danger) 7%,var(--vf-surface));
+ border-color:color-mix(in srgb,var(--vf-danger) 24%,transparent)}
+.op-pend-item.is-medio{background:var(--vf-reward-soft);
+ border-color:color-mix(in srgb,var(--vf-gold) 45%,transparent)}
+.op-pend-item>span:last-child{flex:1 1 220px;min-width:0}
+
+.op-clear{display:flex;align-items:center;gap:8px;margin:0;color:var(--vf-success);
+ font-size:14.5px;font-weight:700}
+
+.op-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:10px;margin:0}
+.op-facts>div{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;
+ background:var(--vf-info-soft);border:1px solid var(--vf-border);min-width:0}
+.op-facts dt{font:700 11.5px var(--vf-font);text-transform:uppercase;letter-spacing:.04em;
+ color:var(--vf-ink-soft)}
+.op-facts dd{margin:0;font:800 17px var(--vf-font-display);color:var(--vf-purple-950);
+ overflow-wrap:anywhere}
+
+.op-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+.op-action{flex:1 1 260px;min-width:0;display:flex;flex-direction:column;gap:10px}
+.op-action>.vf-btn{width:100%}
+
+.op-confirm{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;
+ background:var(--vf-surface);border:1px solid var(--vf-primary)}
+.op-confirm-row{display:flex;flex-wrap:wrap;gap:8px}
+.op-confirm-row .vf-btn{flex:1 1 auto;min-width:130px}
+
+.op-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;color:var(--vf-ink-soft);
+ font-size:13.5px;line-height:1.55}
+.op-missing{margin:0;padding-left:20px;color:var(--vf-purple-950);font-size:13.5px;line-height:1.6}
+.op-error{margin:0;padding:10px 12px;border-radius:12px;font-size:14px;line-height:1.5;
+ background:color-mix(in srgb,var(--vf-danger) 8%,var(--vf-surface));
+ border:1px solid color-mix(in srgb,var(--vf-danger) 26%,transparent);color:var(--vf-danger)}
+
+.op-field{display:flex;flex-direction:column;gap:6px;font:700 13px var(--vf-font);
+ color:var(--vf-purple-900)}
+.op-field select,.op-field input{min-height:46px;padding:0 12px;border-radius:12px;
+ border:1px solid var(--vf-border);background:var(--vf-surface);font:500 15px var(--vf-font);
+ color:var(--vf-purple-950);width:100%}
+.op-field select:focus,.op-field input:focus{outline:3px solid var(--vf-lavender);
+ border-color:var(--vf-primary)}
+
+.op-empty{align-items:center;text-align:center;gap:10px;color:var(--vf-ink-soft)}
+.op-empty h1,.op-empty h2{margin:0;color:var(--vf-purple-950)}
+.op-empty h2{font:800 19px var(--vf-font-display)}
+.op-empty p{margin:0;font-size:14.5px;line-height:1.6;max-width:46ch}
+.op-empty a.vf-btn{text-decoration:none}
+
+.op-foot{display:flex;flex-direction:column;gap:8px;padding:16px 4px 0;
+ border-top:1px solid var(--vf-border)}
+.op-foot p{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0;
+ color:var(--vf-ink-soft);font-size:13.5px;line-height:1.55}
+
+@media(max-width:560px){
+ .op{padding:18px 14px 48px}
+ .op-head{align-items:flex-start}
+ .op-head>button{width:100%}
+ .op-action{flex:1 1 100%}
+ .op-confirm-row .vf-btn{flex:1 1 100%}
+}
+
+/* Catálogo de planos. Mexer em plano é raro e vale para todas as lojas, então
+   fica numa aba própria: ninguém muda um preço achando que mexe numa loja só. */
+.op-tabs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 16px}
+.op-tabs .vf-chip{display:inline-flex;align-items:center;gap:6px;min-height:45px;padding:0 16px;cursor:pointer}
+.op-tabs .vf-chip[aria-selected="true"]{background:var(--vf-ink);color:var(--vf-paper)}
+.op-plan{display:flex;flex-direction:column;gap:12px}
+.op-plan-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.op-plan-warn{display:flex;align-items:flex-start;gap:6px}
+.op-field-row{flex-direction:row;align-items:center;gap:8px}
+.op-field-row input[type="checkbox"]{width:20px;height:20px;flex:0 0 auto}
+@media (max-width:640px){
+  .op-plan-head{flex-direction:column}
+}
+
+/* Retaguarda. O número na aba é o que precisa de ação: quem abre o painel tem
+   que ver que há trabalho sem precisar clicar para descobrir. */
+.op-badge{display:inline-flex;align-items:center;justify-content:center;min-width:20px;
+  height:20px;padding:0 6px;margin-left:6px;border-radius:10px;
+  background:var(--vf-danger,#b3261e);color:#fff;font-size:12px;font-weight:700}
+.op-back{display:flex;flex-direction:column;gap:8px}
+.op-back-row{display:flex;flex-direction:column;gap:12px}
+.op-back-title{margin:8px 0 0}
