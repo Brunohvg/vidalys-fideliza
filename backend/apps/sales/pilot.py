@@ -67,9 +67,32 @@ def source_reference(sale):
 
 
 def issued_points(tenant_id):
-    return PointLot.objects.filter(
-        tenant_id=tenant_id, rule_version__startswith=RULE_PREFIX,
-    ).exclude(rule_version=RESTORE_RULE).aggregate(total=Sum("points_issued"))["total"] or 0
+    """Quanto do orçamento a loja já gastou de verdade.
+
+    Emitido menos estornado. O estorno desfaz a emissão: a compra que gerou
+    aqueles pontos deixou de existir, a cliente ficou sem eles, e a loja não
+    gastou nada. Contá-los para sempre fazia um pedido grande cancelado comer
+    o orçamento do clube inteiro, para todas as clientes, sem que ninguém
+    tivesse recebido um centavo de desconto.
+
+    Nem todo REVERSE devolve orçamento, e é por isso que o recibo entra na
+    conta. Sem recibo é desfazer emissão. Com `site:` é cupom usado no site
+    depois de a reserva voltar - gasto de verdade. Com `recover:` é a loja
+    buscando em outro lote o que já virou desconto na mão da cliente; esse
+    desconto foi dado, então continua pesando.
+
+    Pontos vencidos continuam contando: foram emitidos e a cliente teve o prazo
+    inteiro para usá-los. O orçamento é teto de emissão, não de resgate.
+    """
+    lots = (PointLot.objects
+            .filter(tenant_id=tenant_id, rule_version__startswith=RULE_PREFIX)
+            .exclude(rule_version=RESTORE_RULE))
+    emitido = lots.aggregate(total=Sum("points_issued"))["total"] or 0
+    desfeito = (PointEvent.objects
+                .filter(lot__in=lots, external_receipt="",
+                        kind__in=(PointEvent.Kind.REVERSE_PENDING, PointEvent.Kind.REVERSE_AVAILABLE))
+                .aggregate(total=Sum("amount"))["total"] or 0)
+    return max(emitido - desfeito, 0)
 
 
 def _rule(tenant_id):

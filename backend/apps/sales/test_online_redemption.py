@@ -377,7 +377,40 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
         from .pilot import issued_points, release_due
         release_due(PointLot.objects.get(pk=restored.pk).wallet)
         self.assertEqual(wallet_balances(self.ana)[1]["available"], 1000)  # crédito de volta, liberado
-        self.assertEqual(issued_points(self.tenant.pk), 1000 + 1200)        # devolução não gasta orçamento
+        # Orçamento: sobra só a emissão do 9001. A devolução nunca gastou (regra de
+        # restauração fica fora da conta) e os 1.200 do 9500 foram estornados junto
+        # com o pedido - emissão desfeita não pesa.
+        self.assertEqual(issued_points(self.tenant.pk), 1000)
+
+    def test_cancelled_order_gives_the_budget_back(self):
+        """Pedido cancelado devolve orçamento: ninguém recebeu desconto nenhum.
+
+        Antes, emissão estornada pesava para sempre. Um pedido grande cancelado
+        comia o orçamento do clube inteiro, para todas as clientes, sem que um
+        centavo de desconto tivesse saído da loja.
+        """
+        from .pilot import issued_points
+        self.paid("9001", 50000)                                            # R$ 500 -> 5.000 pontos
+        self.assertEqual(issued_points(self.tenant.pk), 5000)
+        handle_order(tenant=self.tenant, order={}, order_id="9001",
+                     status=SaleRecord.OrderStatus.CANCELLED, total_cents=50000)
+        self.assertEqual(issued_points(self.tenant.pk), 0)                  # orçamento inteiro de volta
+
+    def test_points_that_simply_expired_keep_weighing(self):
+        """Vencido não devolve orçamento: foi emitido e ela teve o prazo todo para usar.
+
+        O teto é de emissão, não de resgate. Devolver orçamento por vencimento
+        faria a loja reemitir de graça o que já tinha prometido uma vez.
+        """
+        from apps.points.expiry import expire_due
+        from .pilot import issued_points, release_due
+        self.paid("9001", 20000)                                            # R$ 200 -> 2.000 pontos
+        lot = PointLot.objects.get(source_reference="site:9001")
+        release_due(lot.wallet)
+        PointLot.objects.filter(pk=lot.pk).update(expires_at=timezone.now() - timedelta(days=1))
+        expire_due()
+        self.assertEqual(lot_balances(PointLot.objects.get(pk=lot.pk))["available"], 0)
+        self.assertEqual(issued_points(self.tenant.pk), 2000)
 
     def test_restore_skipped_when_member_left_the_club(self):
         self.paid("9001", 10000)
