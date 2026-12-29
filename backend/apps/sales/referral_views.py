@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 from apps.participants.models import ProgramParticipant
 from apps.tenants.models import Tenant
 from . import referral
-from .models import Referral, ReferralProgram, SaleRecord
+from .models import Referral, ReferralProgram
 from .views import safe_reply, staff_member
 
 MAX_POINTS = 100_000
@@ -106,10 +106,12 @@ class MemberReferralView(APIView):
             return safe_reply({"available": False})
         summary = referral.summary_for(participant)
         # Só quem ainda não comprou pode usar um convite: depois da primeira
-        # compra ela é cliente da casa, e o campo some em vez de recusar.
+        # compra ela é cliente da casa, e o campo some em vez de recusar. A
+        # mesma pergunta que o register faz, pela mesma função: se a tela
+        # oferecesse o campo e o register recusasse, seria pior que não ter.
         can_use = not Referral.objects.filter(
-            tenant_id=tenant.pk, friend=participant).exists() and not SaleRecord.objects.filter(
-            tenant_id=tenant.pk, participant=participant).exists()
+            tenant_id=tenant.pk, friend=participant).exists() and referral.is_new_customer(
+            tenant.pk, participant)
         return safe_reply({
             "available": True,
             "code": referral.code_for(participant).code,

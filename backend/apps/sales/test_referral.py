@@ -4,6 +4,7 @@ O risco desta funcionalidade é inteiro de fraude: cadastro é grátis de
 fabricar. Por isso o pagamento acontece na primeira COMPRA da indicada, e os
 testes aqui existem para que essa escolha não seja desfeita sem querer.
 """
+import hashlib
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
@@ -66,6 +67,23 @@ class ReferralTests(TestCase):
         from .pilot import grant_for_review
         return sale, grant_for_review(sale, self.owner)
 
+    def _buy_online(self, participant, cents):
+        """Compra no site: credita direto no ledger, sem SaleRecord nenhum.
+
+        É assim que o caminho da Nuvemshop funciona de verdade, e é por isso
+        que olhar só SaleRecord não bastava para saber se ela já era cliente.
+        """
+        from apps.points.services import create_pending_lot
+        self._seq = getattr(self, "_seq", 0) + 1
+        agora = timezone.now()
+        ref = f"site:{self._seq:03d}"
+        create_pending_lot(
+            participant=participant, channel="nuvemshop", source_reference=ref,
+            eligible_amount_cents=cents, points=max(cents // 100, 1), rule_version="v1",
+            paid_at=agora, unlock_at=agora, expires_at=agora + timedelta(days=365),
+            verification_digest=hashlib.sha256(ref.encode()).hexdigest())
+        return ref
+
     def _balance(self, participant):
         return sum(PointLot.objects.filter(
             tenant=self.tenant, channel=referral.CHANNEL,
@@ -96,6 +114,27 @@ class ReferralTests(TestCase):
         """Cliente da casa não é indicada. Senão a indicação vira desconto retroativo."""
         self._buy(self.bia, 10_000)
         self.assertIsNone(self._invite())
+
+    def test_who_only_ever_bought_online_is_not_a_referral_either(self):
+        """A cliente do site também é cliente da casa.
+
+        O site credita sem SaleRecord, então a checagem antiga não a via: uma
+        cliente que comprava no site havia meses podia digitar um convite e a
+        loja pagava os dois lados por quem ela já tinha.
+        """
+        self._buy_online(self.bia, 10_000)
+        self.assertIsNone(self._invite())
+
+    def test_a_bonus_does_not_make_someone_a_customer(self):
+        """Crédito de campanha não é compra: quem só ganhou bônus ainda pode ser indicada."""
+        from apps.points.services import create_pending_lot
+        agora = timezone.now()
+        create_pending_lot(
+            participant=self.bia, channel="campaign", source_reference="camp:bem-vinda",
+            eligible_amount_cents=0, points=100, rule_version="v1", paid_at=agora,
+            unlock_at=agora, expires_at=agora + timedelta(days=90),
+            verification_digest=hashlib.sha256(b"camp:bem-vinda").hexdigest())
+        self.assertIsNotNone(self._invite())
 
     def test_a_friend_is_only_referred_once(self):
         self.assertIsNotNone(self._invite())
