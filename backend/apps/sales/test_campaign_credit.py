@@ -132,6 +132,26 @@ class CampaignCreditTests(TestCase):
         with self.assertRaises(CampaignCreditBlocked):
             grant_campaign_bonus(campaign=self._campaign(), operator=self.owner)
 
+    def test_overdue_subscription_stops_the_bonus(self):
+        """Bônus de campanha é crédito novo, e dos grandes: um clique paga a base.
+
+        A regra da cobrança diz que loja em atraso não concede crédito novo. O
+        ledger não pergunta pela assinatura, de propósito - é o que mantém
+        resgate, estorno e vencimento funcionando para a cliente mesmo com o
+        lojista atrasado. Então este caminho tem de perguntar sozinho, e por um
+        bom tempo não perguntava.
+        """
+        from apps.billing.models import Plan, Subscription
+        plano = Plan.objects.create(code="clube-100", name="Clube 100",
+                                    price_cents=4900, max_participants=100)
+        Subscription.objects.create(tenant=self.tenant, plan=plano,
+                                    state=Subscription.State.TRIALING,
+                                    trial_ends_at=timezone.now() - timedelta(minutes=1))
+        antes = PointLot.objects.filter(tenant=self.tenant).count()
+        with self.assertRaises(CampaignCreditBlocked):
+            grant_campaign_bonus(campaign=self._campaign(), operator=self.owner)
+        self.assertEqual(PointLot.objects.filter(tenant=self.tenant).count(), antes)
+
     def test_endpoint_pays_and_reports_who_received(self):
         campaign = self._campaign(bonus_points=50)
         response = self._post(campaign)
