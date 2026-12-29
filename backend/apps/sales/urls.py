@@ -19,6 +19,7 @@ urlpatterns = [
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/", DiscountRewardDraftDetailView.as_view(), name="discount-reward-draft-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/reward-drafts/<uuid:reward_id>/publication/", DiscountRewardPublicationView.as_view(), name="discount-reward-publication"),
     path("tenants/<uuid:tenant_id>/loyalty/club-tiers/", ClubTiersView.as_view(), name="club-tiers"),
+    path("tenants/<uuid:tenant_id>/loyalty/referral/", ReferralProgramView.as_view(), name="referral-program"),
     path("tenants/<uuid:tenant_id>/loyalty/club-tiers/<uuid:tier_id>/", ClubTierDetailView.as_view(), name="club-tier-detail"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/", PointCampaignDraftsView.as_view(), name="point-campaign-drafts"),
     path("tenants/<uuid:tenant_id>/loyalty/point-campaign-drafts/<uuid:campaign_id>/", PointCampaignDraftDetailView.as_view(), name="point-campaign-draft-detail"),

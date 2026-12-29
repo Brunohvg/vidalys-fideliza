@@ -534,6 +534,24 @@ def _authorized_submission(request, tenant):
     return submission if _is_verified(submission, tenant.id) else None
 
 
+def member_of_request(request, slug):
+    """A loja e a participante logada no Meu Clube, ou (loja, None).
+
+    Existe para que outra tela não precise repetir a cadeia sessão ->
+    submissão verificada -> participante, que é onde um engano vira "cliente
+    anônimo vendo a carteira de outra pessoa".
+    """
+    tenant = _tenant(slug)
+    submission = _authorized_submission(request, tenant)
+    if not submission:
+        return tenant, None
+    participant = _participant(submission)
+    if participant and (participant.tenant_id != tenant.id
+                        or participant.status == ProgramParticipant.Status.WITHDRAWN):
+        participant = None
+    return tenant, participant
+
+
 class MemberClubMeView(APIView):
     permission_classes = [AllowAny]
     http_method_names = ["get", "head", "options"]

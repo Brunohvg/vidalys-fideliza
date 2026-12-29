@@ -6,6 +6,7 @@ from .member_portal_views import (
 from .member_profile_views import ClubIconView, ClubManifestView, MemberExportView, MemberCouponView, MemberProfileView
 from .views import ParticipantListView
 from .detail_views import ParticipantDetailView, ParticipantStatusView
+from apps.sales.referral_views import MemberReferralUseView, MemberReferralView
 from .manage_views import ParticipantCreateView, ParticipantRemoveView
 from .phone_views import ParticipantPhoneLookupView, ParticipantPhoneView
 from .customer_link_preview import CustomerLinkPreviewView
@@ -24,6 +25,10 @@ urlpatterns = [
          MemberClubRequestAccessView.as_view(), name="member-club-access-request"),
     path("public/clubs/<slug:slug>/access/confirm/",
          MemberClubConfirmAccessView.as_view(), name="member-club-access-confirm"),
+    path("public/clubs/<slug:slug>/indicacao/",
+         MemberReferralView.as_view(), name="member-referral"),
+    path("public/clubs/<slug:slug>/indicacao/usar/",
+         MemberReferralUseView.as_view(), name="member-referral-use"),
     path("public/clubs/<slug:slug>/me/",
          MemberClubMeView.as_view(), name="member-club-me"),
     path("public/clubs/<slug:slug>/logout/",

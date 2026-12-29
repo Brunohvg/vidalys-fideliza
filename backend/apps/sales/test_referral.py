@@ -32,7 +32,7 @@ class ReferralTests(TestCase):
         PointRuleDraft.objects.create(tenant=self.tenant, points=2, per_cents=100, hold_days=0,
                                       validity_days=365, updated_by=self.owner)
         self.pilot = CounterPilot.objects.create(
-            tenant=self.tenant, active=True, per_sale_cap_points=5_000,
+            tenant=self.tenant, active=True, counter_enabled=True, per_sale_cap_points=5_000,
             budget_points=100_000, updated_by=self.owner)
         self.program = ReferralProgram.objects.create(
             tenant=self.tenant, active=True, referrer_points=200, friend_points=150,
@@ -69,7 +69,7 @@ class ReferralTests(TestCase):
     def _balance(self, participant):
         return sum(PointLot.objects.filter(
             tenant=self.tenant, channel=referral.CHANNEL,
-            wallet__participant=participant).values_list("points", flat=True))
+            wallet__participant=participant).values_list("points_issued", flat=True))
 
     # ---------- o código ----------
 
