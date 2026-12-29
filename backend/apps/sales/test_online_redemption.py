@@ -90,6 +90,49 @@ class OnlineRedemptionTests(StoreFixture, TestCase):
                      status=SaleRecord.OrderStatus.REFUNDED, total_cents=15776)
         self.assertEqual(sum(lot_balances(lot).values()), 0)
 
+    def test_cancel_reaches_points_already_locked_in_a_coupon(self):
+        """Pedido cancelado depois de virar cupom: a reserva volta e o estorno a alcança.
+
+        Sem isto o estorno olhava só pendente e disponível, achava zero, e a loja
+        acabava pagando um desconto financiado por uma compra que não existe mais.
+        Com carência "na hora" a janela entre pagar, trocar e cancelar é de minutos.
+        """
+        self.paid("9001", 15776)
+        with REMOTE, DELETE:
+            coupon = issue_coupon(self.ana)
+        lot = PointLot.objects.get(source_reference="site:9001")
+        self.assertEqual(lot_balances(lot)["reserved"], 1577)
+        self.assertEqual(lot_balances(lot)["available"], 0)                  # tudo preso no cupom
+        with DELETE, FIND("777"):
+            handle_order(tenant=self.tenant, order={}, order_id="9001",
+                         status=SaleRecord.OrderStatus.CANCELLED, total_cents=15776)
+        coupon.refresh_from_db()
+        self.assertEqual(coupon.state, "cancelled")                          # cupom sem lastro não fica de pé
+        self.assertEqual(sum(lot_balances(lot).values()), 0)                 # nada sobra da compra desfeita
+        self.assertEqual(wallet_balances(self.ana)[1]["available"], 0)
+
+    def test_cancel_frees_other_purchases_when_the_coupon_mixed_them(self):
+        """O cupom somava duas compras e só uma caiu: a outra volta ao saldo dela.
+
+        Metade de um cupom não existe na loja, então ele cai inteiro — mas os
+        pontos da compra que continua válida voltam para o disponível, e ela
+        troca de novo quando quiser.
+        """
+        self.paid("9001", 10000)                                             # R$ 100 -> 1000 pontos
+        self.paid("9002", 10000)                                             # idem
+        with REMOTE, DELETE:
+            coupon = issue_coupon(self.ana)
+        self.assertEqual(wallet_balances(self.ana)[1]["reserved"], 2000)
+        with DELETE, FIND("777"):
+            handle_order(tenant=self.tenant, order={}, order_id="9001",
+                         status=SaleRecord.OrderStatus.CANCELLED, total_cents=10000)
+        caiu = PointLot.objects.get(source_reference="site:9001")
+        vale = PointLot.objects.get(source_reference="site:9002")
+        self.assertEqual(sum(lot_balances(caiu).values()), 0)
+        self.assertEqual(lot_balances(vale)["available"], 1000)              # a compra boa sobrevive
+        coupon.refresh_from_db()
+        self.assertEqual(coupon.state, "cancelled")
+
     def test_coupon_reserves_credit_and_site_use_redeems(self):
         self.paid("9001", 15776)
         with REMOTE:

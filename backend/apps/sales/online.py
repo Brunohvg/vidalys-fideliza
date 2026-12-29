@@ -36,10 +36,10 @@ from apps.points.models import PointEvent, PointLot, PointWallet
 from apps.points.services import lot_balances, transition_points
 from apps.tenants.models import Tenant
 
-from .models import CounterPilot, OnlineCoupon, SaleRecord
+from .models import CounterPilot, CounterRedemption, OnlineCoupon, SaleRecord
 from .pilot import (
     PilotBlocked, _live_lots, _rewards_qs, _terms, _used, issued_points, points_for,
-    program_mode, release_due, wallet_balances,
+    program_mode, release_due, settle_redemption, wallet_balances,
 )
 
 logger = logging.getLogger(__name__)
@@ -580,6 +580,7 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
                 coupon.save(update_fields=["audit"])
                 result.append("credit_restored")
         if lot is not None and status in (SaleRecord.OrderStatus.CANCELLED, SaleRecord.OrderStatus.REFUNDED):
+            _reclaim_reserved(lot, order_id)
             balances = lot_balances(lot)
             if balances["pending"]:
                 transition_points(lot_id=lot.pk, kind=PointEvent.Kind.REVERSE_PENDING,
@@ -589,6 +590,47 @@ def handle_order(*, tenant, order, order_id, status, total_cents, profile=None, 
                                   amount=balances["available"], idempotency_key=f"site-reverse-a:{order_id}")
             result.append("reversed")
     return ",".join(result) or "nothing"
+
+
+def _reclaim_reserved(lot, order_id, *, opener=None):
+    """Pedido desfeito com os pontos dele já presos num cupom ou numa troca de balcão.
+
+    O estorno olha pendente e disponível. Pontos reservados não estão em nenhum
+    dos dois: saíram do disponível quando a cliente pediu o cupom e só voltam
+    cancelando quem os segura. Sem este passo, um pedido pago hoje, trocado por
+    cupom hoje e cancelado amanhã devolvia zero — a loja pagava um desconto
+    financiado por uma compra que deixou de existir. Com carência "na hora" a
+    janela é de minutos, então isso não é hipótese remota.
+
+    Cancelar o cupom devolve TODA a reserva dele, inclusive pontos de outras
+    compras que continuam válidas: esses voltam ao disponível e ela troca de
+    novo. É o único desfecho honesto — metade de um cupom não existe na loja.
+
+    O que não der para cancelar (cupom ainda nascendo na Nuvemshop, loja fora
+    do ar) fica registrado na auditoria e no log, e o estorno segue com o que
+    alcançar. Nunca derruba o webhook: o pedido precisa ser aceito mesmo assim.
+    """
+    participant = lot.wallet.participant
+    held = str(lot.pk)
+    for coupon in list(OnlineCoupon.objects.select_for_update().filter(
+            tenant_id=lot.tenant_id, participant=participant, state__in=ACTIVE)):
+        if not any(str(a.get("lot")) == held for a in coupon.allocations or []):
+            continue
+        try:
+            revoke_coupon(coupon, opener=opener)
+        except Exception as erro:                       # Nuvemshop fora, cupom nascendo
+            _audit(coupon, "reclaim_failed", order=order_id, reason=type(erro).__name__)
+            coupon.save(update_fields=["audit"])
+            logger.warning("online_order reclaim_failed tenant=%s coupon=%s order=%s",
+                           lot.tenant_id, coupon.pk, order_id)
+        else:
+            _audit(coupon, "reclaimed", order=order_id)
+            coupon.save(update_fields=["audit"])
+    for redemption in list(CounterRedemption.objects.select_for_update().select_related("sale").filter(
+            tenant_id=lot.tenant_id, participant=participant,
+            state=CounterRedemption.State.RESERVED)):
+        if any(str(a.get("lot")) == held for a in redemption.allocations or []):
+            settle_redemption(redemption.sale, approve=False)
 
 
 def _late_redeem(coupon, order_id):
